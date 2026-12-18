@@ -1,0 +1,42 @@
+{
+  "version": "1.0",
+  "project": "Agent-Runtime",
+  "description": "User-perspective Feature Map serving as L0 shared vocabulary for humans and coding agents.",
+  "features": [
+    {
+      "id": "cli-policy-check",
+      "name": "Policy-as-Code Static Architecture & Comment Gate",
+      "entry": "agentrt policy check --root <repo>",
+      "owner_packages": ["internal/policy"],
+      "observable_success": "Exits 0 with JSON/human summary when DAG boundaries and comment lint rules hold; exits non-zero with root-cause remediation hints on violation."
+    },
+    {
+      "id": "cli-run-inner-loop",
+      "name": "Single-Context Autonomous Inner Loop",
+      "entry": "agentrt run --goal <goal> [--provider anthropic|openai] [--resume <run-id>]",
+      "owner_packages": ["internal/harness", "internal/store", "internal/provider", "internal/contexteng", "internal/aci", "internal/verify"],
+      "observable_success": "Creates durable run state under .agentrt/runs/<id>, generates spec & features.json, implements features with sandboxed tools, passes policy + verification gates + zero-bias review, and commits atomically."
+    },
+    {
+      "id": "dual-sse-provider",
+      "name": "Anthropic & OpenAI-Compatible Streaming Provider Gateway",
+      "entry": "internal/provider",
+      "owner_packages": ["internal/provider"],
+      "observable_success": "Streams text and tool call deltas over native HTTP/SSE with retry backoff and accurate input/output/cache_read token telemetry."
+    },
+    {
+      "id": "progressive-context-engine",
+      "name": "L0/L1/L2 Progressive Disclosure & 4-Layer Compaction",
+      "entry": "internal/contexteng",
+      "owner_packages": ["internal/contexteng"],
+      "observable_success": "Preserves byte-identical static prefix for KV-Cache reuse, offloads oversized tool outputs, micro-compacts stale tool results, and triggers structured summarization near token budget."
+    },
+    {
+      "id": "verification-factory",
+      "name": "Evidence-Based Verification Bundle & Playwright CLI Sidecar",
+      "entry": "internal/verify + tools/verify-ui",
+      "owner_packages": ["internal/verify"],
+      "observable_success": "Executes static gates, test suites, and optional UI sidecar driver to emit a structured VerificationBundle with pass/fail proof artifacts."
+    }
+  ]
+}

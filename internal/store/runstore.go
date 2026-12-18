@@ -1,0 +1,230 @@
+package store
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/1055373165/Agent-Runtime/internal/domain"
+)
+
+type RunStore struct {
+	mu      sync.Mutex
+	runDir  string
+	runID   string
+	nextSeq int64
+}
+
+func Open(baseDir string, runID string) (*RunStore, error) {
+	if runID == "" {
+		return nil, errors.New("run id is required")
+	}
+	runDir := filepath.Join(baseDir, ".agentrt", "runs", runID)
+	for _, sub := range []string{"", "spec", "offload", "artifacts"} {
+		if err := os.MkdirAll(filepath.Join(runDir, sub), 0o755); err != nil {
+			return nil, fmt.Errorf("create run dir %s: %w", sub, err)
+		}
+	}
+
+	seq, err := countTranscriptLines(filepath.Join(runDir, "transcript.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+
+	return &RunStore{
+		runDir:  runDir,
+		runID:   runID,
+		nextSeq: seq + 1,
+	}, nil
+}
+
+func (s *RunStore) RunDir() string {
+	return s.runDir
+}
+
+func (s *RunStore) RunID() string {
+	return s.runID
+}
+
+func (s *RunStore) SaveCheckpoint(cp domain.Checkpoint) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cp.UpdatedAt = time.Now().UTC()
+	data, err := json.MarshalIndent(cp, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal checkpoint: %w", err)
+	}
+	return atomicWriteFile(filepath.Join(s.runDir, "checkpoint.json"), data)
+}
+
+func (s *RunStore) LoadCheckpoint() (domain.Checkpoint, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	data, err := os.ReadFile(filepath.Join(s.runDir, "checkpoint.json"))
+	if err != nil {
+		return domain.Checkpoint{}, err
+	}
+	var cp domain.Checkpoint
+	if err := json.Unmarshal(data, &cp); err != nil {
+		return domain.Checkpoint{}, fmt.Errorf("unmarshal checkpoint: %w", err)
+	}
+	return cp, nil
+}
+
+func (s *RunStore) AppendEvent(kind string, step int, payload any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ev := domain.TranscriptEvent{
+		Sequence:  s.nextSeq,
+		Timestamp: time.Now().UTC(),
+		RunID:     s.runID,
+		Kind:      kind,
+		Step:      step,
+		Payload:   payload,
+	}
+	line, err := json.Marshal(ev)
+	if err != nil {
+		return fmt.Errorf("marshal transcript event: %w", err)
+	}
+	line = append(line, '\n')
+
+	path := filepath.Join(s.runDir, "transcript.jsonl")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return fmt.Errorf("open transcript: %w", err)
+	}
+	defer f.Close()
+
+	if _, err := f.Write(line); err != nil {
+		return fmt.Errorf("write transcript: %w", err)
+	}
+	s.nextSeq++
+	return nil
+}
+
+func (s *RunStore) SaveLedger(ledger domain.FeatureLedger) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	path := filepath.Join(s.runDir, "spec", "features.json")
+	if existingBytes, err := os.ReadFile(path); err == nil {
+		var existing domain.FeatureLedger
+		if err := json.Unmarshal(existingBytes, &existing); err == nil {
+			if err := validateMonotonicLedger(existing, ledger); err != nil {
+				return err
+			}
+		}
+	}
+
+	data, err := json.MarshalIndent(ledger, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal ledger: %w", err)
+	}
+	return atomicWriteFile(path, data)
+}
+
+func (s *RunStore) LoadLedger() (domain.FeatureLedger, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	data, err := os.ReadFile(filepath.Join(s.runDir, "spec", "features.json"))
+	if err != nil {
+		return domain.FeatureLedger{}, err
+	}
+	var ledger domain.FeatureLedger
+	if err := json.Unmarshal(data, &ledger); err != nil {
+		return domain.FeatureLedger{}, fmt.Errorf("unmarshal ledger: %w", err)
+	}
+	return ledger, nil
+}
+
+func (s *RunStore) WriteOffload(name string, content string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	safeName := filepath.Base(name)
+	fullPath := filepath.Join(s.runDir, "offload", safeName)
+	if err := atomicWriteFile(fullPath, []byte(content)); err != nil {
+		return "", err
+	}
+	return fullPath, nil
+}
+
+func (s *RunStore) WriteArtifact(relName string, data []byte) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	safeName := filepath.Base(relName)
+	fullPath := filepath.Join(s.runDir, "artifacts", safeName)
+	if err := atomicWriteFile(fullPath, data); err != nil {
+		return "", err
+	}
+	return fullPath, nil
+}
+
+func (s *RunStore) WriteSpec(relName string, data []byte) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	safeName := filepath.Base(relName)
+	fullPath := filepath.Join(s.runDir, "spec", safeName)
+	if err := atomicWriteFile(fullPath, data); err != nil {
+		return "", err
+	}
+	return fullPath, nil
+}
+
+func validateMonotonicLedger(prev domain.FeatureLedger, next domain.FeatureLedger) error {
+	nextByID := make(map[string]domain.FeatureItem, len(next.Features))
+	for _, f := range next.Features {
+		nextByID[f.ID] = f
+	}
+	for _, oldF := range prev.Features {
+		newF, ok := nextByID[oldF.ID]
+		if !ok {
+			return fmt.Errorf("immutable ledger violation: feature %q cannot be removed", oldF.ID)
+		}
+		if oldF.Passes && !newF.Passes {
+			return fmt.Errorf("%w: %s", domain.ErrFeatureRegression, oldF.ID)
+		}
+	}
+	return nil
+}
+
+func atomicWriteFile(target string, data []byte) error {
+	tmpPath := fmt.Sprintf("%s.tmp.%d", target, time.Now().UnixNano())
+	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+		return fmt.Errorf("write temp file: %w", err)
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("atomic rename: %w", err)
+	}
+	return nil
+}
+
+func countTranscriptLines(path string) (int64, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+
+	var count int64
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		count++
+	}
+	return count, scanner.Err()
+}
