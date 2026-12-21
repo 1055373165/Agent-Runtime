@@ -41,7 +41,7 @@ func NewAnthropicClient(cfg AnthropicConfig) *AnthropicClient {
 	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 5 * time.Minute}
+		httpClient = newDefaultHTTPClient()
 	}
 	retry := cfg.Retry
 	if retry.MaxAttempts == 0 {
@@ -90,7 +90,11 @@ func (c *AnthropicClient) streamOnce(ctx context.Context, req Request, onEvent S
 
 	if httpResp.StatusCode != http.StatusOK {
 		errBody, _ := io.ReadAll(io.LimitReader(httpResp.Body, 4096))
-		return Response{}, &HTTPStatusError{StatusCode: httpResp.StatusCode, Body: string(errBody)}
+		return Response{}, &HTTPStatusError{
+			StatusCode: httpResp.StatusCode,
+			Body:       string(errBody),
+			RetryAfter: parseRetryAfter(httpResp.Header.Get("Retry-After")),
+		}
 	}
 
 	parsed, err := parseAnthropicSSE(httpResp.Body, onEvent)
@@ -268,12 +272,22 @@ func parseAnthropicSSE(r io.Reader, onEvent StreamHandler) (Response, error) {
 			Usage *struct {
 				OutputTokens int `json:"output_tokens"`
 			} `json:"usage"`
+			Error *struct {
+				Type    string `json:"type"`
+				Message string `json:"message"`
+			} `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(raw), &ev); err != nil {
 			return Response{}, fmt.Errorf("decode anthropic sse: %w", err)
 		}
 
 		switch ev.Type {
+		case "error":
+			msg := raw
+			if ev.Error != nil && ev.Error.Message != "" {
+				msg = ev.Error.Type + ": " + ev.Error.Message
+			}
+			return Response{}, &HTTPStatusError{StatusCode: 529, Body: msg}
 		case "message_start":
 			if ev.Message != nil {
 				usage.InputTokens = ev.Message.Usage.InputTokens

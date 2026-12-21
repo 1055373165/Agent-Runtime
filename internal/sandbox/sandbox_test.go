@@ -186,3 +186,31 @@ func TestLifecycleHookRunnerBlocksOnExitCode2AndFiresPostHook(t *testing.T) {
 		t.Fatalf("expected post hook side effect 'pkg/a.go', got %q err=%v", string(raw), err)
 	}
 }
+
+func TestPolicyGateNormalizedWhitespaceAndSecretScrubbing(t *testing.T) {
+	gate := DefaultPolicyGate(true)
+	if err := gate.Authorize(context.Background(), ApprovalRequest{
+		ToolName: "run_shell",
+		Risk:     domain.RiskExecuteShell,
+		Target:   "rm   -fr   /",
+	}); err == nil {
+		t.Fatalf("expected normalized whitespace destructive command to be blocked")
+	}
+
+	t.Setenv("ANTHROPIC_API_KEY", "super-secret-value")
+	t.Setenv("PUBLIC_SETTING", "visible-value")
+	root := t.TempDir()
+	runner, err := NewRunner(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.ScrubSecrets = true
+
+	res, err := runner.RunShell(context.Background(), "printf '%s|%s' \"$ANTHROPIC_API_KEY\" \"$PUBLIC_SETTING\"", 5*time.Second, false)
+	if err != nil {
+		t.Fatalf("RunShell: %v", err)
+	}
+	if strings.Contains(res.Stdout, "super-secret-value") || !strings.Contains(res.Stdout, "visible-value") {
+		t.Fatalf("expected secret env var to be scrubbed, got stdout=%q", res.Stdout)
+	}
+}

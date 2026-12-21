@@ -39,6 +39,7 @@ type Runner struct {
 	DefaultTimeout time.Duration
 	MaxOutputBytes int
 	UseSeatbelt    bool
+	ScrubSecrets   bool
 }
 
 func NewRunner(workspaceRoot string) (*Runner, error) {
@@ -169,8 +170,12 @@ func (r *Runner) RunCommand(ctx context.Context, req ExecRequest) (ExecResult, e
 	cmd := exec.Command(cmdName, cmdArgs...)
 	cmd.Dir = safeDir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if len(req.Env) > 0 {
-		cmd.Env = append(os.Environ(), req.Env...)
+	if r.ScrubSecrets || len(req.Env) > 0 {
+		baseEnv := os.Environ()
+		if r.ScrubSecrets {
+			baseEnv = scrubSecretEnv(baseEnv)
+		}
+		cmd.Env = append(baseEnv, req.Env...)
 	}
 
 	stdoutBuf := newLimitedBuffer(maxBytes)
@@ -221,6 +226,25 @@ func (r *Runner) RunCommand(ctx context.Context, req ExecRequest) (ExecResult, e
 		TimedOut:   timedOut,
 		Truncated:  stdoutBuf.Truncated() || stderrBuf.Truncated(),
 	}, nil
+}
+
+func scrubSecretEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, entry := range env {
+		key, _, ok := strings.Cut(entry, "=")
+		if !ok {
+			continue
+		}
+		upper := strings.ToUpper(key)
+		if strings.HasSuffix(upper, "_API_KEY") ||
+			strings.HasSuffix(upper, "_TOKEN") ||
+			strings.HasSuffix(upper, "_SECRET") ||
+			strings.HasPrefix(upper, "AWS_SECRET_") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 func buildSeatbeltProfile(workspaceRoot string, allowNetwork bool) string {

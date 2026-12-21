@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -136,5 +137,82 @@ func TestMultimodalImageEncodingForAnthropicAndOpenAI(t *testing.T) {
 	}
 	if !strings.Contains(string(oaiBody), `"type":"image_url"`) || !strings.Contains(string(oaiBody), `data:image/png;base64,iVBORw0KGgo=`) {
 		t.Fatalf("expected OpenAI image_url block, got: %s", string(oaiBody))
+	}
+}
+
+func TestAnthropicSSEErrorFrameAndRetryAfter(t *testing.T) {
+	if d := parseRetryAfter("2"); d != 2*time.Second {
+		t.Fatalf("expected 2s retry-after, got %s", d)
+	}
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := attempts.Add(1)
+		if n == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":"rate_limit"}`))
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if n == 2 {
+			_, _ = fmt.Fprintln(w, `data: {"type":"error","error":{"type":"overloaded_error","message":"overloaded"}}`)
+			return
+		}
+		_, _ = fmt.Fprintln(w, `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"recovered"}}`)
+		_, _ = fmt.Fprintln(w, `data: {"type":"message_stop"}`)
+	}))
+	defer srv.Close()
+
+	client := NewAnthropicClient(AnthropicConfig{
+		APIKey:  "k",
+		BaseURL: srv.URL,
+		Retry:   RetryPolicy{MaxAttempts: 3, BaseDelay: 5 * time.Millisecond, MaxDelay: 20 * time.Millisecond},
+	})
+	resp, err := client.Stream(context.Background(), Request{Model: "m", Messages: []domain.Message{{Role: domain.RoleUser, Text: "hi"}}}, nil)
+	if err != nil {
+		t.Fatalf("expected recovery after 429 and SSE error frame, got: %v", err)
+	}
+	if resp.Message.Text != "recovered" || attempts.Load() != 3 {
+		t.Fatalf("unexpected response=%q attempts=%d", resp.Message.Text, attempts.Load())
+	}
+
+	_, err = parseAnthropicSSE(strings.NewReader(`data: {"type":"error","error":{"type":"overloaded_error","message":"busy"}}`+"\n"), nil)
+	var statusErr *HTTPStatusError
+	if !errors.As(err, &statusErr) || statusErr.StatusCode != 529 {
+		t.Fatalf("expected 529 HTTPStatusError from SSE error frame, got: %v", err)
+	}
+}
+
+func BenchmarkParseAnthropicSSE(b *testing.B) {
+	stream := strings.Join([]string{
+		`data: {"type":"message_start","message":{"usage":{"input_tokens":1200,"cache_read_input_tokens":900}}}`,
+		`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello world"}}`,
+		`data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call_1","name":"read_file"}}`,
+		`data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"main.go\"}"}}`,
+		`data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":32}}`,
+		`data: {"type":"message_stop"}`,
+	}, "\n")
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := parseAnthropicSSE(strings.NewReader(stream), nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkParseOpenAISSE(b *testing.B) {
+	stream := strings.Join([]string{
+		`data: {"choices":[{"delta":{"content":"Checking "}}]}`,
+		`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"tc_1","function":{"name":"read_file","arguments":"{\"path\":\"go."}}]}}]}`,
+		`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"mod\"}"}}]},"finish_reason":"tool_calls"}]}`,
+		`data: {"choices":[],"usage":{"prompt_tokens":500,"completion_tokens":30}}`,
+		`data: [DONE]`,
+	}, "\n")
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := parseOpenAISSE(strings.NewReader(stream), nil); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

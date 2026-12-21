@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"testing"
 
 	"anvil.dev/anvil/internal/domain"
@@ -105,5 +106,48 @@ func TestRunStoreStepSnapshotsAndRewind(t *testing.T) {
 	loaded, err := rs.LoadCheckpoint()
 	if err != nil || loaded.Step != 1 {
 		t.Fatalf("expected active checkpoint to be rewound to step 1, got %+v err=%v", loaded, err)
+	}
+}
+
+func TestRunStoreRejectsPathTraversalAndHandlesLargeTranscript(t *testing.T) {
+	dir := t.TempDir()
+	for _, badID := range []string{"", "../escape", "a/b", `a\b`} {
+		if _, err := Open(dir, badID); err == nil {
+			t.Fatalf("expected invalid runID %q to be rejected", badID)
+		}
+	}
+
+	rs, err := Open(dir, "large-transcript")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rs.AppendEvent("big_payload", 1, map[string]any{"data": strings.Repeat("x", 160*1024)}); err != nil {
+		t.Fatalf("AppendEvent large: %v", err)
+	}
+
+	reopened, err := Open(dir, "large-transcript")
+	if err != nil {
+		t.Fatalf("reopen large transcript failed: %v", err)
+	}
+	if err := reopened.AppendEvent("follow_up", 2, map[string]any{"ok": true}); err != nil {
+		t.Fatalf("follow up append failed: %v", err)
+	}
+}
+
+func BenchmarkRunStoreCheckpointAndAppend(b *testing.B) {
+	rs, err := Open(b.TempDir(), "bench-run")
+	if err != nil {
+		b.Fatal(err)
+	}
+	cp := domain.Checkpoint{RunID: "bench-run", Phase: domain.PhaseDeveloping}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		cp.Step = i
+		if err := rs.SaveCheckpoint(cp); err != nil {
+			b.Fatal(err)
+		}
+		if err := rs.AppendEvent("step", i, map[string]int{"i": i}); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

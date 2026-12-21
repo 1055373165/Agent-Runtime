@@ -1,41 +1,82 @@
-# Anvil
+<div align="center">
 
-> **Production-grade, open-source Autonomous Software Engineering Runtime.**
-> Built in zero-dependency Go around the **Inverted Trust Pyramid** (`Code > Verification > Prose`), **Policy-as-Code**, **Progressive-Disclosure Context Engineering**, and **Bounded-Context Ownership**.
+# Anvil (`Agent-Runtime`)
 
-[![Go Version](https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go)](https://go.dev/)
-[![Dependencies](https://img.shields.io/badge/external%20deps-0-brightgreen)](#architecture)
+**A zero-dependency, production-grade autonomous software engineering runtime written in Go.**
 
----
+[![Go Version](https://img.shields.io/badge/Go-1.23+-00ADD8?style=flat-square&logo=go)](go.mod)
+[![External Deps](https://img.shields.io/badge/external%20deps-0-10B981?style=flat-square)](#architecture)
+[![CI](https://img.shields.io/github/actions/workflow/status/1055373165/Agent-Runtime/ci.yml?branch=main&style=flat-square&label=CI)](.github/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
-## Why Anvil?
+<br/>
 
-Most AI coding agents fail in real engineering repositories because they rely on prompt prose instead of mechanical enforcement, pollute a single context window until quality collapses, or organize multi-agent teams by artificial job titles ("PM / Coder / QA") that amplify communication loss.
+<img src="docs/architecture.svg" alt="Anvil Autonomous Engineering Runtime Architecture" width="100%"/>
 
-**Anvil** applies battle-tested production engineering principles:
-
-1. **Inverted Trust Pyramid (`Code > Verification > Prose`)** — The agent never graduates a feature based on self-reported text. Every feature must pass AST-enforced Policy-as-Code gates, deterministic verification bundles (`go vet`, `go test -race`, optional Playwright UI CLI), and a **Zero-Bias Independent Reviewer**.
-2. **Design First + Immutable Feature Ledger** — An Anthropic-style **Initializer** stage produces `spec/architecture.md` and a monotonically protected `spec/features.json` ledger before write tools are unlocked. Passing features cannot be silently deleted or regressed.
-3. **4-Layer Progressive-Disclosure Context Engine** — Byte-stable `L0` System Prefix (for >90% Anthropic/OpenAI prompt cache hit rates), `L1` active mission state & tool-output offloading, `L2` micro-compaction preserving `ToolCallID` pairing, and `L3` structured summarization.
-4. **Zero-Bias Independent Code Review** — Runs in a completely isolated LLM context containing **zero** builder scratchpad—only the approved spec, git diff, policy report, and verification bundle.
-5. **Dogfooded Policy-as-Code** — `Anvil` enforces its own unidirectional package dependency DAG (`docs/RFC-001-architecture.md`) and zero-slop-comment rule on itself during every `make check`.
-6. **Crash-Safe Durable Execution** — Atomic `checkpoint.json` snapshots + append-only `transcript.jsonl` event log enable seamless `anvil run --resume <run-id>` recovery.
+</div>
 
 ---
 
-## Architecture (RFC-001 / RFC-002 / RFC-003 Enforced DAG)
+## Overview
+
+**Anvil** turns autonomous coding agents from fragile prompt scripts into deterministic, crash-safe engineering infrastructure. Built strictly on the Go standard library (**0 external dependencies**), it enforces the **Inverted Trust Pyramid** (`Code > Verification > Prose`), **4-Layer Progressive-Disclosure Context Engineering**, and **Bounded-Context Multi-Agent Worktree Isolation**.
+
+- **Hard Guarantees Over Prompt Prose**: Every change must clear AST-enforced architectural DAG & comment lint gates, deterministic verification bundles (`go vet`, `go test -race`, optional Playwright UI sidecar), and a **Zero-Bias Independent Reviewer** that never sees the builder scratchpad.
+- **Crash-Safe & Secret-Safe by Default**: Atomic `fsync` + `rename` checkpoints, path-traversal-hardened run IDs, 16 MiB file/transcript safety bounds, normalized destructive-shell blocking, and automatic secret environment scrubbing (`*_API_KEY`, `*_TOKEN`, `*_SECRET`) for untrusted subprocesses.
+- **Observable & Production-Ready**: Zero-dependency Prometheus `/metrics`, `/healthz`, `/readyz` server (`--metrics-addr`), live ANSI TUI dashboard, deterministic HTTP release fuzzing, blind self-eval suite, and multi-stage non-root Docker packaging.
+
+---
+
+## Key Features
+
+### Autonomous Core Kernel
+- **4-Layer Context Engine** ([`internal/contexteng`](internal/contexteng/compactor.go)): Byte-stable `L0` prefix for high KV-cache hit rates, `L1` mission state & tool offloading, `L2` micro-compaction preserving `ToolCallID` pairing, and **UTF-8 rune-boundary-safe** prefix/suffix slicing.
+- **Dual SSE Streaming Providers** ([`internal/provider`](internal/provider/provider.go)): Native Anthropic Messages SSE & OpenAI-Compatible SSE adapters with pooled HTTP transports (`MaxIdleConns: 64`), `Retry-After` header parsing, ±20% jittered backoff, transient timeout retries, and Anthropic SSE `error` (`529`) frame recovery.
+- **Sandboxed ACI Tool Runtime** ([`internal/aci`](internal/aci/registry.go), [`internal/sandbox`](internal/sandbox/executor.go)): Parallel read-only batching, atomic `fsync` file edits preserving POSIX permissions, 16 MiB read guard, whitespace-normalized shell blocking (`rm  -fr  /`), secret env scrubbing, and `exit 2` hard-blocking lifecycle hooks (`.anvil/hooks.json`).
+- **Cognitive Closed-Loop Memory** ([`internal/memory`](internal/memory/local.go)): `Retain` / `Recall` / `Reflect` across 4 epistemic networks (`world`, `experience`, `observation`, `mental_model`) with an `mtime+size`-cached local JSONL backend using RRF hybrid ranking and automatic bounded `.anvil/MEMORY.md` compilation, plus an optional Hindsight HTTP adapter.
+
+### Trust Pyramid & Multi-Agent Orchestration
+- **Self-Enforced Policy-as-Code** ([`internal/policy`](internal/policy/archguard.go)): AST-verified unidirectional package dependency DAG (`RFC-001` / `RFC-002` / `RFC-003`) and zero-slop-comment lint checked on every `make check`.
+- **Bounded-Context Worktree DAG** ([`internal/orchestrator`](internal/orchestrator/orchestrator.go)): Ephemeral read-only Explorer → Disjoint-ownership DAG Planner → Parallel `git worktree` workers enforced by sandbox `ScopedGate` → Typed Artifact Bus → Serialized Merge Coordinator with automated verification.
+- **Crash-Safe Durable Store** ([`internal/store`](internal/store/runstore.go)): Path-validated `runID`, `fsync`-backed atomic checkpoints, step snapshot trajectory rewind (`anvil rewind`), 16 MiB-line `transcript.jsonl` replay, and monotonically protected `spec/features.json` ledger.
+
+### Observability, Delivery & Evaluation
+- **Zero-Dep Prometheus Telemetry** ([`internal/telemetry`](internal/telemetry/metrics.go)): Thread-safe atomic counters & latency histogram (`anvil_runs_total`, `anvil_llm_requests_total`, `anvil_llm_tokens_total`, `anvil_tool_calls_total`, `anvil_policy_checks_total`, `anvil_llm_latency_seconds`) served over `/metrics`, `/healthz`, and `/readyz`.
+- **Vendor-Neutral Delivery & Evals** ([`internal/delivery`](internal/delivery/forge.go), [`internal/evals`](internal/evals/fuzzer.go), [`internal/tui`](internal/tui/dashboard.go)): `ForgeAdapter` (`generic`, `gitlab`, `gitea`, `github`, `webhook`), Canary SLO verification with rollback hook, seeded HTTP release fuzzer, blind eval runner, and zero-dep live ANSI TUI.
+
+---
+
+## Architecture
+
+| Layer | Package | Responsibility |
+| :--- | :--- | :--- |
+| **Domain** | [`internal/domain`](internal/domain/types.go) | Core types, FSM phases, ledger invariants, memory & steering contracts (stdlib only) |
+| **Durable Store** | [`internal/store`](internal/store/runstore.go) | Atomic `fsync` checkpoints, step rewind, 16 MiB JSONL transcripts, monotonic ledger |
+| **Providers** | [`internal/provider`](internal/provider/provider.go) | Pooled Anthropic & OpenAI SSE streaming clients with `Retry-After` & jittered retry |
+| **Context Engine** | [`internal/contexteng`](internal/contexteng/compactor.go) | `L0`–`L3` progressive disclosure, `AGENTS.md`/`SKILL.md`/`MEMORY.md`, UTF-8-safe offload |
+| **Sandbox & ACI** | [`internal/sandbox`](internal/sandbox/executor.go), [`internal/aci`](internal/aci/registry.go) | Path-safe exec, secret scrubbing, `hooks.json`, `ScopedGate`, atomic tool suite |
+| **Cognitive Memory** | [`internal/memory`](internal/memory/local.go) | `mtime`-cached RRF hybrid recall, reflection distillation, optional Hindsight adapter |
+| **Policy & Verify** | [`internal/policy`](internal/policy/archguard.go), [`internal/verify`](internal/verify/factory.go) | AST DAG enforcement, zero-slop-comment lint, test/UI verification bundles |
+| **Telemetry** | [`internal/telemetry`](internal/telemetry/metrics.go) | Zero-dependency Prometheus text exporter, `/healthz`, and `/readyz` server |
+| **Harness & Orchestrator** | [`internal/harness`](internal/harness/engine.go), [`internal/orchestrator`](internal/orchestrator/orchestrator.go) | Single-agent inner loop, Zero-Bias Review, parallel worktree DAG & merge coordinator |
+| **Delivery, Evals & TUI** | [`internal/delivery`](internal/delivery/forge.go), [`internal/evals`](internal/evals/fuzzer.go), [`internal/tui`](internal/tui/dashboard.go) | Vendor-neutral PR delivery, canary rollback, fuzzing, blind evals, live TUI |
+| **CLI & Bench** | [`cmd/anvil`](cmd/anvil/main.go), [`cmd/anvil-bench`](cmd/anvil-bench/main.go) | Unified CLI binary (`v1.0.0`) and 5-suite production certification benchmarker |
+
+<details>
+<summary>Enforced Unidirectional Dependency DAG (Click to expand)</summary>
 
 ```text
-cmd/anvil              -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, verify, gitops, harness, orchestrator, delivery, evals, tui}
+cmd/anvil              -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, telemetry, verify, gitops, harness, orchestrator, delivery, evals, tui}
 internal/tui           -> internal/{domain, store, orchestrator}
 internal/delivery      -> internal/{domain, sandbox, gitops, verify}
 internal/evals         -> internal/{domain, store, provider, sandbox, verify}
-internal/orchestrator  -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, verify, gitops, harness}
-internal/harness       -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, verify, gitops}
+internal/orchestrator  -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, telemetry, verify, gitops, harness}
+internal/harness       -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, telemetry, verify, gitops}
 internal/verify        -> internal/{domain, sandbox}
 internal/aci           -> internal/{domain, sandbox, memory}
 internal/gitops        -> internal/{domain, sandbox}
 internal/memory        -> internal/{domain, provider}
+internal/telemetry     -> internal/{domain}
 internal/policy        -> internal/{domain}
 internal/sandbox       -> internal/{domain}
 internal/contexteng    -> internal/{domain}
@@ -44,27 +85,24 @@ internal/store         -> internal/{domain}
 internal/domain        -> (Go stdlib only)
 ```
 
-Read the full architecture specifications in [`docs/RFC-001-architecture.md`](docs/RFC-001-architecture.md), [`docs/RFC-002-multiagent.md`](docs/RFC-002-multiagent.md), and [`docs/RFC-003-delivery-evals.md`](docs/RFC-003-delivery-evals.md), plus the L0 user-perspective map in [`docs/feature-map.json`](docs/feature-map.json).
+Full design specifications: [`docs/RFC-001-architecture.md`](docs/RFC-001-architecture.md), [`docs/RFC-002-multiagent.md`](docs/RFC-002-multiagent.md), [`docs/RFC-003-delivery-evals.md`](docs/RFC-003-delivery-evals.md).
+
+</details>
 
 ---
 
 ## Quick Start
 
-### 1. Verify Toolchain & Self-Enforced Policy Gates
+### 1. Verify Zero-Dependency Gates & Build
 
 ```bash
-make check
-make build
+make deps-check   # confirms 0 external Go modules
+make check        # go vet + self-enforced AST policy check + go test -race
+make build        # compiles bin/anvil and bin/anvil-bench
+make certify      # runs all 5 production benchmark certification suites
 ```
 
-`make check` runs:
-- `go vet ./...`
-- `go run ./cmd/anvil policy check --root .` (verifies the RFC-001 package DAG and zero-slop-comment AST lint)
-- `go test -race -count=1 ./...` (unit tests + full end-to-end inner-loop self-repair, Zero-Bias Review, GitOps atomic commit, and crash-resume tests)
-
-### 2. Run an Autonomous Engineering Task
-
-**Anthropic Messages API (with ephemeral prompt caching):**
+### 2. Run an Autonomous Engineering Task (with Telemetry)
 
 ```bash
 export ANTHROPIC_API_KEY="sk-ant-..."
@@ -72,101 +110,75 @@ export ANTHROPIC_API_KEY="sk-ant-..."
   --workspace /path/to/repo \
   --provider anthropic \
   --model claude-sonnet-4-20250514 \
+  --metrics-addr 127.0.0.1:9090 \
   --goal "Add rate limiting middleware with unit tests and race verification"
 ```
 
-**OpenAI-Compatible API (OpenAI, DeepSeek, vLLM, OpenRouter, etc.):**
+OpenAI-compatible providers (`--provider openai --base-url ... --model ...`) and isolated worktree runs (`--worktree --push`) are supported out of the box.
+
+### 3. Parallel Multi-Agent Worktree Orchestration
 
 ```bash
-export OPENAI_API_KEY="sk-..."
-./bin/anvil run \
-  --workspace /path/to/repo \
-  --provider openai \
-  --base-url https://api.openai.com/v1 \
-  --model gpt-4.1 \
-  --goal "Implement structured JSON logger with zero allocations on disabled levels"
-```
-
-### 3. Parallel Bounded-Context Multi-Agent Orchestration (Phase 2)
-
-```bash
-export ANTHROPIC_API_KEY="sk-ant-..."
 ./bin/anvil orchestrate \
   --workspace /path/to/git-repo \
   --concurrency 3 \
   --provider anthropic \
   --model claude-sonnet-4-20250514 \
+  --metrics-addr 127.0.0.1:9090 \
   --goal "Add cache and metrics packages in parallel, then wire them into HTTP middleware"
 ```
 
-How it works:
-1. **Ephemeral Read-Only Explorer** (`RiskReadOnly` tools only) maps repository structure into a compact `CodebaseDigest` without polluting worker contexts.
-2. **Bounded-Context Planner + Ownership Validator** splits the goal into an acyclic DAG of `ContextSlice`s and mechanically proves that concurrently executing slices own strictly disjoint paths.
-3. **Isolated Git Worktrees + `ScopedGate`** execute parallel slices concurrently, blocking any cross-boundary file write at the sandbox tool layer.
-4. **Typed Artifact Bus + Serialized Merge Coordinator** integrate completed slices via `git merge --no-ff` (with automated LLM conflict resolution and post-merge Policy + Test verification) and publish typed commit contracts to downstream waves.
-
-### 4. Crash-Safe Resume, Step Rewind & Run Inspection
+### 4. Crash Recovery, Memory, Delivery, Fuzzing, Evals & Live TUI
 
 ```bash
-./bin/anvil inspect --run <run-id> --workspace /path/to/repo
-./bin/anvil rewind --run <run-id> --list --workspace /path/to/repo
-./bin/anvil rewind --run <run-id> --step 3 --workspace /path/to/repo
-./bin/anvil run --resume <run-id> --workspace /path/to/repo
-```
+./bin/anvil inspect --run <run-id> --workspace .
+./bin/anvil rewind --run <run-id> --step 3 --workspace .
+./bin/anvil run --resume <run-id> --workspace .
 
-### 4.5 Declarative Steering: `AGENTS.md`, Bounded `MEMORY.md`, `SKILL.md`, and Lifecycle Hooks
+./bin/anvil memory retain --network world --scope internal/billing --content "Amounts use integer cents"
+./bin/anvil memory recall --query "integer cents" --scope internal/billing
 
-- **Hierarchical Briefings**: Root `AGENTS.md` (or `CLAUDE.md`) loads into the byte-stable `L0` prefix; subdirectory `AGENTS.md` files are lazily disclosed once when a tool first enters that directory.
-- **Bounded Auto-Memory**: `.anvil/MEMORY.md` is capped at 200 lines / 25KB to prevent context rot.
-- **Progressive Skills**: Place playbooks under `.anvil/skills/<name>/SKILL.md` (with YAML `name`/`description` frontmatter). Only the index loads in `L0`; full bodies load on demand via `load_skill`.
-- **Zero-Exception Lifecycle Hooks**: Configure `.anvil/hooks.json` (`pre_tool_use`, `post_tool_use`, `stop`); any hook returning **exit code `2`** deterministically blocks execution and feeds `stderr` back to the model.
-- **Model-Tier Routing**: Pass `--fast-model` (Explorer/Reflector) and `--reviewer-model` (Zero-Bias Reviewer) alongside `--model` (Primary Builder).
-- **Cognitive Closed-Loop Memory (`internal/memory`)**: Pluggable `Retain` / `Recall` / `Reflect` architecture with 4 epistemic networks (`world`, `experience`, `observation`, `mental_model`), zero-dependency local RRF hybrid recall + automatic `.anvil/MEMORY.md` compilation, `retain_memory` / `recall_memory` ACI tools, post-run failure reflection, and optional native HTTP adapter for enterprise Hindsight servers (`--memory-backend hindsight`).
-
-```bash
-./bin/anvil memory retain --network world --scope internal/billing --content "All monetary amounts use integer cents"
-./bin/anvil memory recall --query "monetary cents" --scope internal/billing
-./bin/anvil memory reflect --workspace .
-```
-
-### 5. Automated PR Delivery, Canary Verification, Release Fuzzing, Blind Evals & Live TUI (Phase 3)
-
-```bash
-# Vendor-neutral Change Request delivery (generic | gitlab | gitea | github | webhook)
-# + live canary SLO verification + auto-rollback hook
-./bin/anvil deliver \
-  --workspace . \
-  --forge gitlab \
-  --forge-url https://gitlab.corp.internal \
-  --base main \
-  --canary-url https://canary.corp.internal \
-  --canary-path /health \
-  --rollback-cmd "./scripts/rollback.sh" \
-  --dry-run=true
-
-# Deterministic seeded HTTP Release Fuzzing (catches 5xx crashes with curl reproducers)
-./bin/anvil fuzz --mode http --url http://127.0.0.1:8080 --routes /health,/api/v1/items --seed 42 --iterations 60
-
-# Blind Sub-Agent Eval Suite (dogfooded on Anvil itself)
+./bin/anvil deliver --workspace . --forge gitlab --base main --canary-url https://canary.internal --dry-run=true
+./bin/anvil fuzz --mode http --url http://127.0.0.1:8080 --routes /health,/api/v1/items --seed 42
 ./bin/anvil eval --suite docs/eval-suite.json --workspace .
-
-# Zero-Dependency Live ANSI Observability Dashboard
 ./bin/anvil tui --run <run-id> --workspace .
 ```
 
-### 6. Standalone Policy Gate in CI
+### 5. Docker
 
 ```bash
-./bin/anvil policy check --root .
-./bin/anvil policy check --root . --json
+make docker-build
+docker run --rm -e ANTHROPIC_API_KEY -v "$PWD:/workspace" anvil:latest policy check --root /workspace
 ```
 
 ---
 
-## Roadmap
+## Benchmarks & Production Certification
 
-- **Phase 1 (Implemented):** Zero-dependency Go Core Kernel, Dual SSE Streaming Adapters (Anthropic + OpenAI-compatible), Durable Checkpoint/Transcript Store, 4-Layer Progressive Context Engine, Sandboxed ACI Tool Runtime, AST Policy-as-Code Gates, Verification Factory + Playwright CLI Sidecar Contract (`tools/verify-ui`), Zero-Bias Independent Reviewer, GitOps Feature Branch & Atomic Commits, End-to-End Self-Repair & Resume Suite.
-- **Phase 2 (Implemented):** Bounded-Context Multi-Agent Orchestrator (`internal/orchestrator`), Ephemeral Read-Only Explorer, Disjoint-Ownership DAG Planner & Validator, Hard Sandbox `ScopedGate` Write Isolation, Parallel `git worktree` Wave Scheduler, Typed Artifact Bus (`.anvil/runs/<id>/bus/artifacts.jsonl`), Serialized Merge Coordinator with LLM Conflict Resolver & Post-Merge Verification, and `anvil orchestrate` / enhanced `anvil inspect` CLI.
-- **Phase 3 (Implemented):** Vendor-Neutral Change Request Delivery (`internal/delivery` `ForgeAdapter` supporting `generic`, self-hosted `gitlab`, `gitea`, `github`, and enterprise `webhook`), Canary Post-Deploy HTTP/UI SLO Verification with Automatic Rollback, Corpus-First Seeded Release Fuzzing & Blind Sub-Agent Eval Suite (`internal/evals`), Zero-Dependency Live ANSI Observability TUI (`internal/tui`), and `deliver` / `fuzz` / `eval` / `tui` CLI commands.
-- **Phase 3.5 / v0.4.0 (Implemented):** Deterministic Lifecycle Hooks (`.anvil/hooks.json` `pre_tool_use`/`post_tool_use`/`stop` with `exit 2` hard-block), Progressive `SKILL.md` L0 Index + `load_skill` tool, Hierarchical `AGENTS.md`/`CLAUDE.md` Lazy Subdirectory Disclosure + 200-line/25KB Bounded `MEMORY.md`, Multi-Tier `ModelProfile` Routing (`--fast-model`, `--reviewer-model`), and Step Snapshot Trajectory Rewind (`anvil rewind`).
-- **v0.5.0 (Implemented):** Pluggable Cognitive Memory Engine (`internal/memory`) absorbing Hindsight's `Retain`/`Recall`/`Reflect` & 4-network model (`local` zero-dep RRF + auto-compiled `.anvil/MEMORY.md`, plus optional native HTTP `hindsight` adapter), `retain_memory`/`recall_memory` ACI tools, post-run failure distillation, and `anvil memory` CLI.
+Measured on **Apple M3 Pro (12 cores)**, `darwin/arm64`, Go `1.23.3`. Full output in [`docs/benchmarks.md`](docs/benchmarks.md).
+
+| Certification Suite | Headline Result | Gate | Status |
+| :--- | :--- | :--- | :---: |
+| **1. AST Policy-as-Code Gate** | **3,458 files/s** (`50.8 scans/s`, p50 `18.827ms`, `0` violations) | >= 2,000 files/s | PASS |
+| **2. Dual SSE Streaming Providers** | **12,591 req/s** (`79ms`, p50 `1.521ms`, 429 `Retry-After` verified, `0` errors) | >= 1,000 req/s | PASS |
+| **3. Context & Memory RRF Recall** | **592 queries/s** (1,000 entries, p50 `1.673ms`, UTF-8 valid, pairing preserved) | >= 500 queries/s | PASS |
+| **4. Durable Store & Ledger** | `fsync` checkpoints **137.0 ops/s**, >128 KB reopen & path guard verified | 100% recovery | PASS |
+| **5. E2E Harness & Worktree DAG** | Single-agent `2.227s` · 2-slice orchestration `1.164s` (`completed`) | All pass | PASS |
+| **Blind Self-Eval Smoke Suite** | **3/3 passed**, mean score **100.0** | 100% pass | PASS |
+
+---
+
+## Development & Contributing
+
+Contributions must uphold the repository engineering laws in [`AGENTS.md`](AGENTS.md):
+
+1. Keep `go.mod` strictly zero external dependencies (`make deps-check`).
+2. Respect the unidirectional DAG in [`internal/policy/archguard.go`](internal/policy/archguard.go).
+3. Zero prose/TODO comments inside `internal/` and `cmd/` Go files (only `//go:` directives).
+4. Ensure `make check`, `make certify`, and `golangci-lint` (`.golangci.yml`) pass cleanly before submitting a PR.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

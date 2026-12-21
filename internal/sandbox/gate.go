@@ -34,7 +34,11 @@ func DefaultPolicyGate(allowShell bool) *PolicyGate {
 		AllowNetwork: false,
 		BlockedShellPatterns: []string{
 			"rm -rf /",
+			"rm -fr /",
 			"rm -rf ~",
+			"rm -fr ~",
+			"rm -rf /*",
+			"chmod -r 777 /",
 			"mkfs.",
 			"dd if=",
 			":(){",
@@ -51,9 +55,9 @@ func (g *PolicyGate) Authorize(ctx context.Context, req ApprovalRequest) error {
 	case domain.RiskReadOnly, domain.RiskWriteWorkspace:
 		return nil
 	case domain.RiskExecuteShell:
-		lower := strings.ToLower(req.Target)
+		normalized := normalizeShellSpaces(req.Target)
 		for _, pattern := range g.BlockedShellPatterns {
-			if strings.Contains(lower, strings.ToLower(pattern)) {
+			if strings.Contains(normalized, normalizeShellSpaces(pattern)) {
 				return fmt.Errorf("permission denied: shell command matches blocked pattern %q", pattern)
 			}
 		}
@@ -83,4 +87,8 @@ func (g *PolicyGate) askApprover(ctx context.Context, req ApprovalRequest) error
 		return fmt.Errorf("permission denied by approver for tool %q", req.ToolName)
 	}
 	return nil
+}
+
+func normalizeShellSpaces(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }

@@ -156,6 +156,14 @@ func (readFileTool) Execute(_ context.Context, tctx ToolContext, args json.RawMe
 	if err != nil {
 		return "", err
 	}
+	info, err := os.Stat(safePath)
+	if err != nil {
+		return "", err
+	}
+	const maxReadBytes = 16 * 1024 * 1024
+	if info.Size() > maxReadBytes {
+		return "", fmt.Errorf("file %s is %d bytes (exceeds %d-byte limit); inspect slices with run_shell", in.Path, info.Size(), maxReadBytes)
+	}
 	raw, err := os.ReadFile(safePath)
 	if err != nil {
 		return "", err
@@ -226,6 +234,10 @@ func (editFileTool) Execute(_ context.Context, tctx ToolContext, args json.RawMe
 	if err != nil {
 		return "", err
 	}
+	info, err := os.Stat(safePath)
+	if err != nil {
+		return "", err
+	}
 	raw, err := os.ReadFile(safePath)
 	if err != nil {
 		return "", err
@@ -246,7 +258,7 @@ func (editFileTool) Execute(_ context.Context, tctx ToolContext, args json.RawMe
 		updated = strings.Replace(content, in.Target, in.Replacement, 1)
 	}
 
-	if err := os.WriteFile(safePath, []byte(updated), 0o644); err != nil {
+	if err := writeFileAtomic(safePath, []byte(updated), info.Mode().Perm()); err != nil {
 		return "", err
 	}
 	replaced := 1
@@ -286,10 +298,47 @@ func (writeFileTool) Execute(_ context.Context, tctx ToolContext, args json.RawM
 	if err := os.MkdirAll(filepath.Dir(safePath), 0o755); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(safePath, []byte(in.Content), 0o644); err != nil {
+	perm := os.FileMode(0o644)
+	if info, statErr := os.Stat(safePath); statErr == nil {
+		perm = info.Mode().Perm()
+	}
+	if err := writeFileAtomic(safePath, []byte(in.Content), perm); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("Wrote %s (%d bytes).", in.Path, len(in.Content)), nil
+}
+
+func writeFileAtomic(target string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(target)
+	tmp, err := os.CreateTemp(dir, ".anvil-tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
 }
 
 type grepSearchTool struct{}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -21,10 +22,11 @@ import (
 	"anvil.dev/anvil/internal/provider"
 	"anvil.dev/anvil/internal/sandbox"
 	"anvil.dev/anvil/internal/store"
+	"anvil.dev/anvil/internal/telemetry"
 	"anvil.dev/anvil/internal/verify"
 )
 
-const runtimeVersion = "0.6.0"
+const runtimeVersion = "1.0.0"
 
 type stringSliceFlag []string
 
@@ -192,6 +194,7 @@ func runAgentCommand(args []string) error {
 	memBank := fs.String("memory-bank", "", "memory bank ID (defaults to workspace name)")
 	memTokenEnv := fs.String("memory-token-env", "", "env var holding Hindsight API key")
 	autoReflect := fs.Bool("auto-reflect", true, "automatically synthesize failure lessons into MEMORY.md after run")
+	metricsAddr := fs.String("metrics-addr", "", "optional Prometheus /metrics and /healthz listen address (e.g. 127.0.0.1:9090)")
 	var attachments attachmentFlags
 	fs.Var(&attachments, "attach", "multimodal context attachment formatted as kind:location (repeatable)")
 	var verifyCmds stringSliceFlag
@@ -226,6 +229,11 @@ func runAgentCommand(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	tel := telemetry.NewRegistry()
+	if strings.TrimSpace(*metricsAddr) != "" {
+		startMetricsServer(ctx, *metricsAddr, tel)
+	}
 
 	id := *runID
 	if id == "" {
@@ -280,6 +288,8 @@ func runAgentCommand(args []string) error {
 		Memory:        memBackend,
 		MemoryBank:    resolveBankID(*memBank, absWorkspace),
 		AutoReflect:   *autoReflect,
+		ScrubSecrets:  true,
+		Telemetry:     tel,
 		VerifyChecks:  customChecks,
 		TargetBranch:  strings.TrimSpace(*branch),
 		RemoteName:    *remoteName,
@@ -399,6 +409,7 @@ func runOrchestrateCommand(args []string) error {
 	memBank := fs.String("memory-bank", "", "memory bank ID (defaults to workspace name)")
 	memTokenEnv := fs.String("memory-token-env", "", "env var holding Hindsight API key")
 	autoReflect := fs.Bool("auto-reflect", true, "automatically synthesize lessons into MEMORY.md after orchestration")
+	metricsAddr := fs.String("metrics-addr", "", "optional Prometheus /metrics and /healthz listen address (e.g. 127.0.0.1:9090)")
 	var attachments attachmentFlags
 	fs.Var(&attachments, "attach", "multimodal context attachment formatted as kind:location (repeatable)")
 
@@ -429,6 +440,7 @@ func runOrchestrateCommand(args []string) error {
 		return err
 	}
 
+	tel := telemetry.NewRegistry()
 	orch, err := orchestrator.New(orchestrator.Config{
 		WorkspaceRoot:  absWorkspace,
 		Model:          resolvedModel,
@@ -437,6 +449,8 @@ func runOrchestrateCommand(args []string) error {
 		Memory:         memBackend,
 		MemoryBank:     resolveBankID(*memBank, absWorkspace),
 		AutoReflect:    *autoReflect,
+		ScrubSecrets:   true,
+		Telemetry:      tel,
 		MaxConcurrency: *concurrency,
 		EnableExplorer: !*noExplorer,
 		KeepWorktrees:  *keepWorktrees,
@@ -463,6 +477,10 @@ func runOrchestrateCommand(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if strings.TrimSpace(*metricsAddr) != "" {
+		startMetricsServer(ctx, *metricsAddr, tel)
+	}
 
 	state, err := orch.Run(ctx, id, domain.GoalInput{
 		Goal:        *goalText,
@@ -602,4 +620,23 @@ func buildProviderClient(name string, model string, baseURL string, apiKeyEnv st
 	default:
 		return nil, "", fmt.Errorf("unsupported provider %q (supported: anthropic, openai)", name)
 	}
+}
+
+func startMetricsServer(ctx context.Context, addr string, reg *telemetry.Registry) {
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           reg.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintf(os.Stderr, "[anvil:metrics] server error: %v\n", err)
+		}
+	}()
+	go func() {
+		<-ctx.Done()
+		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutCtx)
+	}()
 }

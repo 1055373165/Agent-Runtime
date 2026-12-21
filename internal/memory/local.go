@@ -26,11 +26,18 @@ const (
 	defaultTopK          = 8
 )
 
+type cachedBank struct {
+	modTime time.Time
+	size    int64
+	entries []domain.MemoryEntry
+}
+
 type LocalBackend struct {
 	mu            sync.Mutex
 	workspaceRoot string
 	provider      provider.Client
 	reflectModel  string
+	cache         map[string]cachedBank
 }
 
 func NewLocalBackend(workspaceRoot string, client provider.Client, reflectModel string) *LocalBackend {
@@ -38,6 +45,7 @@ func NewLocalBackend(workspaceRoot string, client provider.Client, reflectModel 
 		workspaceRoot: workspaceRoot,
 		provider:      client,
 		reflectModel:  strings.TrimSpace(reflectModel),
+		cache:         make(map[string]cachedBank),
 	}
 }
 
@@ -324,10 +332,21 @@ func (b *LocalBackend) entriesPath(bank string) string {
 
 func (b *LocalBackend) loadLocked(bank string) ([]domain.MemoryEntry, error) {
 	path := b.entriesPath(bank)
-	f, err := os.Open(path)
+	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
+		delete(b.cache, bank)
 		return nil, nil
 	}
+	if err != nil {
+		return nil, fmt.Errorf("stat memory bank %s: %w", bank, err)
+	}
+	if b.cache != nil {
+		if hit, ok := b.cache[bank]; ok && hit.size == info.Size() && hit.modTime.Equal(info.ModTime()) {
+			return cloneMemoryEntries(hit.entries), nil
+		}
+	}
+
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open memory bank %s: %w", bank, err)
 	}
@@ -347,7 +366,18 @@ func (b *LocalBackend) loadLocked(bank string) ([]domain.MemoryEntry, error) {
 		}
 		entries = append(entries, e)
 	}
-	return entries, scanner.Err()
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if b.cache == nil {
+		b.cache = make(map[string]cachedBank)
+	}
+	b.cache[bank] = cachedBank{
+		modTime: info.ModTime(),
+		size:    info.Size(),
+		entries: cloneMemoryEntries(entries),
+	}
+	return entries, nil
 }
 
 func (b *LocalBackend) saveLocked(bank string, entries []domain.MemoryEntry) error {
@@ -366,11 +396,67 @@ func (b *LocalBackend) saveLocked(bank string, entries []domain.MemoryEntry) err
 		buf.WriteByte('\n')
 	}
 
-	tmp := fmt.Sprintf("%s.tmp.%d", path, time.Now().UnixNano())
-	if err := os.WriteFile(tmp, []byte(buf.String()), 0o644); err != nil {
+	if err := syncAtomicWrite(path, []byte(buf.String())); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if info, err := os.Stat(path); err == nil {
+		if b.cache == nil {
+			b.cache = make(map[string]cachedBank)
+		}
+		b.cache[bank] = cachedBank{
+			modTime: info.ModTime(),
+			size:    info.Size(),
+			entries: cloneMemoryEntries(entries),
+		}
+	} else {
+		delete(b.cache, bank)
+	}
+	return nil
+}
+
+func cloneMemoryEntries(src []domain.MemoryEntry) []domain.MemoryEntry {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]domain.MemoryEntry, len(src))
+	for i, e := range src {
+		cp := e
+		if len(e.ScopePaths) > 0 {
+			cp.ScopePaths = append([]string(nil), e.ScopePaths...)
+		}
+		if len(e.Entities) > 0 {
+			cp.Entities = append([]string(nil), e.Entities...)
+		}
+		out[i] = cp
+	}
+	return out
+}
+
+func syncAtomicWrite(target string, data []byte) error {
+	tmp := fmt.Sprintf("%s.tmp.%d", target, time.Now().UnixNano())
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func (b *LocalBackend) compileL0Locked(bank string, entries []domain.MemoryEntry) (string, error) {
@@ -409,12 +495,9 @@ func (b *LocalBackend) compileL0Locked(bank string, entries []domain.MemoryEntry
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		return "", err
 	}
-	tmp := fmt.Sprintf("%s.tmp.%d", outPath, time.Now().UnixNano())
-	if err := os.WriteFile(tmp, []byte(sb.String()), 0o644); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, outPath); err != nil {
-		return "", err
+	tmpErr := syncAtomicWrite(outPath, []byte(sb.String()))
+	if tmpErr != nil {
+		return "", tmpErr
 	}
 	return outPath, nil
 }

@@ -64,6 +64,21 @@ func TestSelfRepositoryPassesPolicyEngine(t *testing.T) {
 	}
 }
 
+func BenchmarkPolicyCheckSelf(b *testing.B) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		b.Fatal(err)
+	}
+	engine := DefaultEngine()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		report, err := engine.Check(root)
+		if err != nil || !report.Passed {
+			b.Fatalf("policy check failed: passed=%v err=%v", report.Passed, err)
+		}
+	}
+}
+
 func mustWrite(t *testing.T, path string, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

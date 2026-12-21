@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"anvil.dev/anvil/internal/domain"
 )
@@ -139,5 +140,47 @@ func TestProgressiveSkillsAndRootBriefingAndBoundedMemory(t *testing.T) {
 	meta, body, err := LoadSkillBody(dir, "release-check")
 	if err != nil || meta.Name != "release-check" || !strings.Contains(body, "HEAVY_PLAYBOOK_BODY_MUST_NOT_BE_IN_L0") {
 		t.Fatalf("LoadSkillBody failed: meta=%+v err=%v", meta, err)
+	}
+}
+
+func TestUTF8BoundarySafeOffloadAndSummary(t *testing.T) {
+	payload := strings.Repeat("中文日志🚀测试内容", 400)
+	res := OffloadToolResult(domain.ToolResult{
+		ToolCallID: "utf8_1",
+		ToolName:   "run_shell",
+		Content:    payload,
+	}, 1025, func(name string, content string) (string, error) {
+		return "/tmp/" + name, nil
+	})
+	if !utf8.ValidString(res.Content) {
+		t.Fatalf("offloaded content contains invalid UTF-8 bytes")
+	}
+
+	msgs := []domain.Message{
+		{Role: domain.RoleAssistant, Text: strings.Repeat("架构分析🔥", 60)},
+		{Role: domain.RoleUser, Text: "next"},
+		{Role: domain.RoleAssistant, Text: "done"},
+	}
+	summary := BuildFallbackSummary(msgs, 2)
+	if !utf8.ValidString(summary) {
+		t.Fatalf("fallback summary contains invalid UTF-8 bytes: %q", summary)
+	}
+}
+
+func BenchmarkMicroCompactAndOffload(b *testing.B) {
+	big := strings.Repeat("log-line-payload\n", 1024)
+	msgs := make([]domain.Message, 0, 80)
+	for i := 0; i < 40; i++ {
+		msgs = append(msgs,
+			domain.Message{Role: domain.RoleAssistant, ToolCalls: []domain.ToolCall{{ID: "c", Name: "read_file"}}},
+			domain.Message{Role: domain.RoleTool, ToolResults: []domain.ToolResult{{ToolCallID: "c", ToolName: "read_file", Content: big}}},
+		)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _ = MicroCompact(msgs, 8)
+		_ = OffloadToolResult(domain.ToolResult{ToolCallID: "c", ToolName: "read_file", Content: big}, 8192, func(name, _ string) (string, error) {
+			return name, nil
+		})
 	}
 }

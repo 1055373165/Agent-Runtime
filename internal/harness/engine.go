@@ -19,6 +19,7 @@ import (
 	"anvil.dev/anvil/internal/provider"
 	"anvil.dev/anvil/internal/sandbox"
 	"anvil.dev/anvil/internal/store"
+	"anvil.dev/anvil/internal/telemetry"
 	"anvil.dev/anvil/internal/verify"
 )
 
@@ -37,6 +38,8 @@ type Config struct {
 	Memory         memory.Backend
 	MemoryBank     string
 	AutoReflect    bool
+	ScrubSecrets   bool
+	Telemetry      *telemetry.Registry
 	Budget         contexteng.Budget
 	Guardrails     GuardrailsConfig
 	TargetBranch   string
@@ -132,6 +135,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 	if err != nil {
 		return e.failRun(runStore, cp, err)
 	}
+	runner.ScrubSecrets = e.cfg.ScrubSecrets
 
 	loader := contexteng.NewLoader(e.cfg.WorkspaceRoot)
 	systemPrefix, err := loader.BuildSystemPrefix()
@@ -288,6 +292,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 				_ = runStore.AppendEvent("context_summarized", cp.Step, map[string]any{"remaining_messages": len(workingMsgs)})
 			}
 
+			llmStart := time.Now()
 			resp, callErr := e.cfg.Provider.Stream(ctx, provider.Request{
 				Model:         e.cfg.Model,
 				SystemPrompt:  systemPrefix,
@@ -297,8 +302,11 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 				EnableCaching: true,
 			}, e.cfg.StreamHandler)
 			if callErr != nil {
+				e.cfg.Telemetry.RecordLLMRequest(e.cfg.Provider.Name(), "error", time.Since(llmStart))
 				return e.failRun(runStore, cp, fmt.Errorf("builder llm step %d: %w", cp.Step, callErr))
 			}
+			e.cfg.Telemetry.RecordLLMRequest(e.cfg.Provider.Name(), "ok", time.Since(llmStart))
+			e.cfg.Telemetry.RecordTokens(resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.Usage.CacheReadTokens, resp.Usage.CacheWriteTokens)
 
 			cp.Step++
 			cp.CumulativeUsage.Add(resp.Usage)
@@ -315,6 +323,9 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 
 			if len(resp.Message.ToolCalls) > 0 {
 				results := registry.ExecuteBatch(ctx, resp.Message.ToolCalls)
+				for _, tr := range results {
+					e.cfg.Telemetry.RecordToolCall(tr.ToolName, tr.IsError)
+				}
 				cp.Messages = append(cp.Messages, domain.Message{
 					Role:        domain.RoleTool,
 					ToolResults: results,
@@ -366,6 +377,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 					return e.failRun(runStore, cp, fmt.Errorf("policy engine error: %w", polErr))
 				}
 				policyReport = report
+				e.cfg.Telemetry.RecordPolicyCheck(policyReport.Passed)
 				if raw, mErr := json.MarshalIndent(policyReport, "", "  "); mErr == nil {
 					_, _ = runStore.WriteArtifact(fmt.Sprintf("policy-%s-step-%d.json", active.ID, cp.Step), raw)
 				}
@@ -497,6 +509,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 	if err := runStore.SaveCheckpoint(cp); err != nil {
 		return cp, err
 	}
+	e.cfg.Telemetry.RecordRun("completed")
 	e.emit("phase", string(cp.Phase))
 	return cp, nil
 }
@@ -506,6 +519,7 @@ func (e *Engine) failRun(runStore *store.RunStore, cp domain.Checkpoint, err err
 	cp.LastError = err.Error()
 	_ = runStore.AppendEvent("run_failed", cp.Step, cp.LastError)
 	_ = runStore.SaveCheckpoint(cp)
+	e.cfg.Telemetry.RecordRun("failed")
 	e.emit("run_failed", cp.LastError)
 	return cp, err
 }

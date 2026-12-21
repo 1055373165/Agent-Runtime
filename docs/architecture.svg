@@ -1,0 +1,301 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#F1F5F9"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.2" fill="#CBD5E1" opacity="0.55"/>
+    </pattern>
+
+    <linearGradient id="indigoBanner" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3730A3"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+
+    <linearGradient id="slateBanner" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+
+    <linearGradient id="cyanGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ECFEFF"/>
+      <stop offset="100%" stop-color="#CFFAFE"/>
+    </linearGradient>
+
+    <linearGradient id="indigoGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#EEF2FF"/>
+      <stop offset="100%" stop-color="#E0E7FF"/>
+    </linearGradient>
+
+    <linearGradient id="mintGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+
+    <linearGradient id="amberGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="100%" stop-color="#FEF3C7"/>
+    </linearGradient>
+
+    <linearGradient id="roseGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFF1F2"/>
+      <stop offset="100%" stop-color="#FFE4E6"/>
+    </linearGradient>
+
+    <marker id="arrowCyan" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#06B6D4" stroke="#1E293B" stroke-width="1.2" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowIndigo" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#4F46E5" stroke="#1E293B" stroke-width="1.2" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#F59E0B" stroke="#1E293B" stroke-width="1.2" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowMint" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#10B981" stroke="#1E293B" stroke-width="1.2" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bgGrad)"/>
+  <rect width="1600" height="900" fill="url(#dotGrid)"/>
+
+  <polygon points="0,0 240,0 160,95 0,95" fill="#E0F2FE" opacity="0.55"/>
+  <polygon points="1600,900 1360,900 1440,805 1600,805" fill="#D1FAE5" opacity="0.55"/>
+
+  <g transform="translate(220, 22)">
+    <rect x="6" y="6" width="1160" height="72" rx="16" fill="#1E293B"/>
+    <rect x="0" y="0" width="1160" height="72" rx="16" fill="#FFFFFF" stroke="#1E293B" stroke-width="3"/>
+    <rect x="14" y="14" width="10" height="44" rx="5" fill="#4F46E5"/>
+    <text x="580" y="34" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="27" font-weight="800" fill="#0F172A">Anvil (Agent-Runtime) — Autonomous Engineering Runtime</text>
+    <text x="580" y="58" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#475569">Zero-Dependency Go v1.0.0 · Inverted Trust Pyramid (Code &gt; Verify &gt; Prose) · Bounded-Context Worktree DAG</text>
+  </g>
+
+  <g id="zone-clients">
+    <rect x="46" y="131" width="300" height="550" rx="20" fill="#CBD5E1"/>
+    <rect x="40" y="125" width="300" height="550" rx="20" fill="#FFFFFF" stroke="#1E293B" stroke-width="3"/>
+    <rect x="60" y="110" width="212" height="32" rx="16" fill="#06B6D4" stroke="#1E293B" stroke-width="2.5"/>
+    <text x="166" y="131" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="800" fill="#FFFFFF">CLIENTS &amp; STEERING</text>
+
+    <g id="gopher-mascot" transform="translate(190, 274)">
+      <circle cx="0" cy="-10" r="88" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="2"/>
+
+      <circle cx="-42" cy="-54" r="14" fill="#38BDF8" stroke="#1E293B" stroke-width="2.8"/>
+      <circle cx="-42" cy="-54" r="6" fill="#0284C7"/>
+      <circle cx="42" cy="-54" r="14" fill="#38BDF8" stroke="#1E293B" stroke-width="2.8"/>
+      <circle cx="42" cy="-54" r="6" fill="#0284C7"/>
+
+      <rect x="-54" y="-65" width="108" height="132" rx="52" fill="#38BDF8" stroke="#1E293B" stroke-width="3"/>
+      <path d="M -38 -52 C -18 -58, 12 -58, 28 -48 C 8 -50, -24 -48, -38 -36 Z" fill="#7DD3FC"/>
+      <ellipse cx="0" cy="30" rx="34" ry="30" fill="#E0F2FE" stroke="#1E293B" stroke-width="2"/>
+
+      <circle cx="-20" cy="-22" r="14" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.5"/>
+      <circle cx="20" cy="-22" r="14" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.5"/>
+      <circle cx="-17" cy="-21" r="6.5" fill="#0F172A"/>
+      <circle cx="23" cy="-21" r="6.5" fill="#0F172A"/>
+      <circle cx="-20" cy="-25" r="2.6" fill="#FFFFFF"/>
+      <circle cx="20" cy="-25" r="2.6" fill="#FFFFFF"/>
+      <circle cx="-15" cy="-18" r="1.4" fill="#FFFFFF"/>
+      <circle cx="25" cy="-18" r="1.4" fill="#FFFFFF"/>
+
+      <ellipse cx="-35" cy="-8" rx="6" ry="3.5" fill="#FDA4AF" opacity="0.85"/>
+      <ellipse cx="35" cy="-8" rx="6" ry="3.5" fill="#FDA4AF" opacity="0.85"/>
+
+      <ellipse cx="0" cy="-4" rx="14" ry="9" fill="#FEF3C7" stroke="#1E293B" stroke-width="2.2"/>
+      <ellipse cx="0" cy="-9" rx="6.5" ry="4.5" fill="#1E293B"/>
+      <rect x="-4" y="3" width="8" height="9" rx="2" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+
+      <path d="M -46 -46 C -46 -80, 46 -80, 46 -46 Z" fill="#FACC15" stroke="#1E293B" stroke-width="2.8"/>
+      <rect x="-8" y="-73" width="16" height="18" rx="4" fill="#1E293B"/>
+      <path d="M -5 -65 L 5 -65 L 4 -60 L -4 -60 Z" fill="#E0E7FF"/>
+      <rect x="-54" y="-50" width="108" height="10" rx="5" fill="#EAB308" stroke="#1E293B" stroke-width="2.5"/>
+
+      <g transform="translate(22, 22) rotate(-8)">
+        <rect x="-26" y="-18" width="52" height="38" rx="6" fill="#1E293B"/>
+        <rect x="-22" y="-14" width="44" height="30" rx="3" fill="#4F46E5"/>
+        <line x1="-16" y1="-6" x2="14" y2="-6" stroke="#E0E7FF" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="-16" y1="2" x2="8" y2="2" stroke="#A7F3D0" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="-16" y1="10" x2="16" y2="10" stroke="#FDE68A" stroke-width="2.5" stroke-linecap="round"/>
+      </g>
+      <circle cx="-12" cy="36" r="9" fill="#38BDF8" stroke="#1E293B" stroke-width="2.4"/>
+      <circle cx="48" cy="24" r="9" fill="#38BDF8" stroke="#1E293B" stroke-width="2.4"/>
+
+      <rect x="-70" y="75" width="140" height="22" rx="11" fill="#FEF3C7" stroke="#1E293B" stroke-width="2"/>
+      <text x="0" y="90" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="800" fill="#92400E">Autonomous Engineer</text>
+    </g>
+
+    <g transform="translate(65, 410)">
+      <rect x="4" y="4" width="250" height="102" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="250" height="102" rx="14" fill="url(#cyanGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="14" width="60" height="22" rx="6" fill="#06B6D4" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="44" y="29" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">CLI</text>
+      <text x="86" y="30" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#0F172A">anvil CLI</text>
+      <text x="16" y="56" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#0E7490">run · orchestrate · policy</text>
+      <text x="16" y="76" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#0E7490">rewind · memory · eval · tui</text>
+    </g>
+
+    <g transform="translate(65, 538)">
+      <rect x="4" y="4" width="250" height="102" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="250" height="102" rx="14" fill="url(#amberGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="14" width="84" height="22" rx="6" fill="#F59E0B" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="56" y="29" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">STEERING</text>
+      <text x="108" y="30" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#0F172A">Repo Briefings</text>
+      <text x="16" y="56" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#92400E">AGENTS.md · SKILL.md</text>
+      <text x="16" y="76" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#B45309">hooks.json (exit 2 blocks)</text>
+    </g>
+  </g>
+
+  <g id="arrows-client-core">
+    <line x1="346" y1="395" x2="442" y2="395" stroke="#06B6D4" stroke-width="5" marker-end="url(#arrowCyan)"/>
+    <rect x="348" y="346" width="90" height="38" rx="9" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+    <text x="393" y="362" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#0E7490">Goal &amp;</text>
+    <text x="393" y="377" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#475569">Spec Inputs</text>
+  </g>
+
+  <g id="zone-core">
+    <rect x="456" y="131" width="530" height="550" rx="22" fill="#312E81"/>
+    <rect x="450" y="125" width="530" height="550" rx="22" fill="#FFFFFF" stroke="#1E293B" stroke-width="3"/>
+    <path d="M 450 147 Q 450 125 472 125 L 958 125 Q 980 125 980 147 L 980 190 L 450 190 Z" fill="url(#indigoBanner)" stroke="#1E293B" stroke-width="3"/>
+    <text x="715" y="156" text-anchor="middle" font-family="system-ui, sans-serif" font-size="19.5" font-weight="800" fill="#FFFFFF">Core Autonomous Kernel</text>
+    <text x="715" y="177" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#C7D2FE">internal/{contexteng, provider, aci, sandbox, memory}</text>
+
+    <g transform="translate(474, 210)">
+      <rect x="4" y="4" width="482" height="96" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="482" height="96" rx="14" fill="url(#cyanGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="14" width="96" height="24" rx="7" fill="#06B6D4" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="62" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">CONTEXT</text>
+      <text x="122" y="32" font-family="system-ui, sans-serif" font-size="16.5" font-weight="800" fill="#0F172A">4-Layer Context Engine</text>
+      <text x="16" y="58" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#0E7490">L0 Byte-Stable Prefix · L1 State &amp; Offload · L2 MicroCompact</text>
+      <text x="16" y="79" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#334155">UTF-8 Safe Slicing · Preserves ToolCallID Pairing</text>
+    </g>
+
+    <g transform="translate(474, 322)">
+      <rect x="4" y="4" width="482" height="104" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="482" height="104" rx="14" fill="url(#indigoGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="14" width="96" height="24" rx="7" fill="#4F46E5" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="62" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">PROVIDERS</text>
+      <text x="122" y="32" font-family="system-ui, sans-serif" font-size="16.5" font-weight="800" fill="#0F172A">Dual SSE Streaming Adapters</text>
+      <text x="16" y="58" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#3730A3">Anthropic Messages SSE · OpenAI-Compatible SSE</text>
+      <text x="16" y="79" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#334155">Pooled HTTP · Retry-After + Jitter · SSE 529 Recovery</text>
+    </g>
+
+    <g transform="translate(474, 442)">
+      <rect x="4" y="4" width="482" height="96" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="482" height="96" rx="14" fill="url(#roseGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="14" width="96" height="24" rx="7" fill="#E11D48" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="62" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">SANDBOX</text>
+      <text x="122" y="32" font-family="system-ui, sans-serif" font-size="16.5" font-weight="800" fill="#0F172A">ACI Tools &amp; OS Guardrails</text>
+      <text x="16" y="58" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#9F1239">Atomic fsync Edit · 16MiB Guard · Parallel Read-Only</text>
+      <text x="16" y="79" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#334155">Secret Env Scrubbing · Whitespace-Normalized Shell Gate</text>
+    </g>
+
+    <g transform="translate(474, 554)">
+      <rect x="4" y="4" width="482" height="96" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="482" height="96" rx="14" fill="url(#amberGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="14" width="96" height="24" rx="7" fill="#F59E0B" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="62" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">MEMORY</text>
+      <text x="122" y="32" font-family="system-ui, sans-serif" font-size="16.5" font-weight="800" fill="#0F172A">Cognitive Closed-Loop Memory</text>
+      <text x="16" y="58" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#92400E">4 Epistemic Networks · Cached RRF Recall · Reflect</text>
+      <text x="16" y="79" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#334155">Local JSONL (mtime-cached) &amp; Hindsight HTTP Adapter</text>
+    </g>
+  </g>
+
+  <g id="arrows-core-trust">
+    <line x1="986" y1="305" x2="1076" y2="305" stroke="#4F46E5" stroke-width="5" marker-end="url(#arrowIndigo)"/>
+    <rect x="989" y="252" width="84" height="40" rx="9" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+    <text x="1031" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#3730A3">Verify &amp;</text>
+    <text x="1031" y="284" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#475569">Review</text>
+
+    <line x1="1082" y1="490" x2="992" y2="490" stroke="#F59E0B" stroke-width="5" marker-end="url(#arrowAmber)"/>
+    <rect x="989" y="437" width="84" height="40" rx="9" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+    <text x="1031" y="454" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#B45309">Self-Fix</text>
+    <text x="1031" y="469" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#475569">Feedback</text>
+  </g>
+
+  <g id="zone-trust">
+    <rect x="1090" y="131" width="470" height="550" rx="20" fill="#CBD5E1"/>
+    <rect x="1084" y="125" width="470" height="550" rx="20" fill="#FFFFFF" stroke="#1E293B" stroke-width="3"/>
+    <path d="M 1084 147 Q 1084 125 1106 125 L 1532 125 Q 1554 125 1554 147 L 1554 190 L 1084 190 Z" fill="url(#slateBanner)" stroke="#1E293B" stroke-width="3"/>
+    <text x="1319" y="156" text-anchor="middle" font-family="system-ui, sans-serif" font-size="19" font-weight="800" fill="#FFFFFF">Trust Pyramid &amp; Multi-Agent</text>
+    <text x="1319" y="177" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Code &gt; Verification &gt; Prose · Worktree DAG</text>
+
+    <g transform="translate(1108, 210)">
+      <rect x="4" y="4" width="422" height="196" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="422" height="196" rx="14" fill="#F8FAFC" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="12" width="168" height="22" rx="6" fill="#10B981" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="98" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">QUALITY GATES</text>
+
+      <rect x="16" y="46" width="390" height="40" rx="8" fill="url(#mintGrad)" stroke="#1E293B" stroke-width="2"/>
+      <text x="28" y="71" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#065F46">1. AST Policy Gate (RFC-001 DAG + CommentLint)</text>
+
+      <rect x="16" y="96" width="390" height="40" rx="8" fill="url(#cyanGrad)" stroke="#1E293B" stroke-width="2"/>
+      <text x="28" y="121" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#0E7490">2. Verify Factory (vet · test -race · Playwright)</text>
+
+      <rect x="16" y="146" width="390" height="40" rx="8" fill="url(#indigoGrad)" stroke="#1E293B" stroke-width="2"/>
+      <text x="28" y="171" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#312E81">3. Zero-Bias Reviewer (Fresh Context Diff Only)</text>
+    </g>
+
+    <g transform="translate(1108, 424)">
+      <rect x="4" y="4" width="422" height="114" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="422" height="114" rx="14" fill="url(#indigoGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="12" width="144" height="22" rx="6" fill="#4F46E5" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="86" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">ORCHESTRATOR</text>
+      <text x="16" y="57" font-family="system-ui, sans-serif" font-size="14.5" font-weight="800" fill="#0F172A">Bounded-Context Worktree DAG</text>
+      <text x="16" y="79" font-family="system-ui, sans-serif" font-size="11.8" font-weight="600" fill="#3730A3">Read-Only Explorer · Disjoint OwnedPaths</text>
+      <text x="16" y="99" font-family="system-ui, sans-serif" font-size="11.8" font-weight="600" fill="#334155">ScopedGate Isolation · Serialized Merge Coord</text>
+    </g>
+
+    <g transform="translate(1108, 556)">
+      <rect x="4" y="4" width="422" height="94" rx="14" fill="#1E293B"/>
+      <rect x="0" y="0" width="422" height="94" rx="14" fill="url(#amberGrad)" stroke="#1E293B" stroke-width="2.5"/>
+      <rect x="14" y="12" width="128" height="22" rx="6" fill="#F59E0B" stroke="#1E293B" stroke-width="1.8"/>
+      <text x="78" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">RUN STORE</text>
+      <text x="16" y="57" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#92400E">Durable fsync Checkpoints &amp; Ledger</text>
+      <text x="16" y="78" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#B45309">16MiB Transcript · Step Rewind · Path-Safe IDs</text>
+    </g>
+  </g>
+
+  <path d="M 650 681 L 650 726 L 690 780" fill="none" stroke="#10B981" stroke-width="5" marker-end="url(#arrowMint)"/>
+  <rect x="526" y="694" width="174" height="28" rx="8" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+  <text x="613" y="712" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#065F46">--metrics-addr /metrics</text>
+
+  <g transform="translate(40, 725)">
+    <rect x="5" y="5" width="450" height="142" rx="18" fill="#1E293B"/>
+    <rect x="0" y="0" width="450" height="142" rx="18" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.8"/>
+    <rect x="18" y="14" width="215" height="24" rx="7" fill="#10B981" stroke="#1E293B" stroke-width="1.8"/>
+    <text x="125" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#FFFFFF">VERIFIED BENCHMARKS</text>
+    <text x="22" y="64" font-family="system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#0F172A">Policy Gate: 3,458 files/s (0 violations)</text>
+    <text x="22" y="88" font-family="system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#0F172A">SSE Providers: 12,591 req/s (p50 1.52ms)</text>
+    <text x="22" y="112" font-family="system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#065F46">RRF Recall: 592 q/s · Eval: 3/3 (100.0)</text>
+  </g>
+
+  <g transform="translate(700, 725)">
+    <rect x="5" y="5" width="854" height="142" rx="18" fill="#1E293B"/>
+    <rect x="0" y="0" width="854" height="142" rx="18" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.8"/>
+    <rect x="20" y="-14" width="236" height="30" rx="15" fill="#10B981" stroke="#1E293B" stroke-width="2.2"/>
+    <text x="138" y="6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#FFFFFF">OBSERVABILITY &amp; DELIVERY</text>
+
+    <g transform="translate(22, 28)">
+      <rect x="0" y="0" width="256" height="94" rx="12" fill="url(#mintGrad)" stroke="#1E293B" stroke-width="2.2"/>
+      <text x="16" y="28" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#065F46">Prometheus Telemetry</text>
+      <text x="16" y="52" font-family="ui-monospace, monospace" font-size="11" font-weight="600" fill="#047857">anvil_runs / llm_tokens</text>
+      <text x="16" y="72" font-family="ui-monospace, monospace" font-size="11" font-weight="600" fill="#047857">/metrics · /healthz · /readyz</text>
+    </g>
+
+    <g transform="translate(298, 28)">
+      <rect x="0" y="0" width="256" height="94" rx="12" fill="url(#amberGrad)" stroke="#1E293B" stroke-width="2.2"/>
+      <text x="16" y="28" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#92400E">Live ANSI TUI &amp; Eval</text>
+      <text x="16" y="52" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#B45309">Zero-Dep Run Dashboard</text>
+      <text x="16" y="72" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#475569">HTTP Fuzzer · Blind Evals</text>
+    </g>
+
+    <g transform="translate(574, 28)">
+      <rect x="0" y="0" width="256" height="94" rx="12" fill="url(#indigoGrad)" stroke="#1E293B" stroke-width="2.2"/>
+      <text x="16" y="28" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#312E81">Vendor-Neutral Delivery</text>
+      <text x="16" y="52" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#4338CA">ForgeAdapter (GL/GH/Gitea)</text>
+      <text x="16" y="72" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#475569">Canary SLO · Auto-Rollback</text>
+    </g>
+  </g>
+</svg>

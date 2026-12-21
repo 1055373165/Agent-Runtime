@@ -36,7 +36,7 @@ func NewOpenAIClient(cfg OpenAIConfig) *OpenAIClient {
 	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 5 * time.Minute}
+		httpClient = newDefaultHTTPClient()
 	}
 	retry := cfg.Retry
 	if retry.MaxAttempts == 0 {
@@ -85,7 +85,11 @@ func (c *OpenAIClient) streamOnce(ctx context.Context, req Request, onEvent Stre
 
 	if httpResp.StatusCode != http.StatusOK {
 		errBody, _ := io.ReadAll(io.LimitReader(httpResp.Body, 4096))
-		return Response{}, &HTTPStatusError{StatusCode: httpResp.StatusCode, Body: string(errBody)}
+		return Response{}, &HTTPStatusError{
+			StatusCode: httpResp.StatusCode,
+			Body:       string(errBody),
+			RetryAfter: parseRetryAfter(httpResp.Header.Get("Retry-After")),
+		}
 	}
 
 	parsed, err := parseOpenAISSE(httpResp.Body, onEvent)

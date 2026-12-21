@@ -2,12 +2,14 @@ package memory
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"anvil.dev/anvil/internal/domain"
 	"anvil.dev/anvil/internal/provider"
@@ -151,5 +153,69 @@ func TestHindsightHTTPAdapterEndpointsAndAuth(t *testing.T) {
 
 	if authHeader != "Bearer hs-secret" || len(paths) != 3 {
 		t.Fatalf("unexpected hindsight HTTP calls: auth=%q paths=%v", authHeader, paths)
+	}
+}
+
+func TestLocalMemoryCacheInvalidatesOnExternalEdit(t *testing.T) {
+	root := t.TempDir()
+	backend := NewLocalBackend(root, nil, "")
+	if _, err := backend.Retain(context.Background(), "cache-test", domain.MemoryEntry{
+		Network:    domain.MemoryWorld,
+		Content:    "Original fact alpha",
+		Confidence: 0.9,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := backend.Recall(context.Background(), "cache-test", domain.MemoryQuery{Text: "alpha", TopK: 5})
+	if err != nil || len(first) != 1 {
+		t.Fatalf("expected 1 hit before external edit, got %+v err=%v", first, err)
+	}
+
+	p := backend.entriesPath("cache-test")
+	time.Sleep(15 * time.Millisecond)
+	line := `{"id":"mem-9999","bank_id":"cache-test","network":"world","content":"External injected omega","confidence":0.95,"hit_count":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}` + "\n"
+	if err := os.WriteFile(p, []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := backend.Recall(context.Background(), "cache-test", domain.MemoryQuery{Text: "omega", TopK: 5})
+	if err != nil || len(second) != 1 || !strings.Contains(second[0].Content, "omega") {
+		t.Fatalf("expected cache invalidation on external edit, got %+v err=%v", second, err)
+	}
+}
+
+func BenchmarkLocalMemoryRecall1000(b *testing.B) {
+	root := b.TempDir()
+	backend := NewLocalBackend(root, nil, "")
+	entries := make([]domain.MemoryEntry, 1000)
+	now := time.Now().UTC()
+	for i := range entries {
+		entries[i] = domain.MemoryEntry{
+			ID:         fmt.Sprintf("mem-%04d", i+1),
+			BankID:     "bench",
+			Network:    domain.MemoryWorld,
+			Content:    fmt.Sprintf("service module-%d uses deterministic retry policy and integer cents", i),
+			ScopePaths: []string{fmt.Sprintf("internal/mod%d", i%20)},
+			Entities:   []string{"retry", "policy"},
+			Confidence: 0.8,
+			HitCount:   1,
+			CreatedAt:  now,
+			UpdatedAt:  now,
+		}
+	}
+	backend.mu.Lock()
+	if err := backend.saveLocked("bench", entries); err != nil {
+		backend.mu.Unlock()
+		b.Fatal(err)
+	}
+	backend.mu.Unlock()
+
+	q := domain.MemoryQuery{Text: "deterministic retry cents", ScopePaths: []string{"internal/mod5"}, TopK: 8}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := backend.Recall(context.Background(), "bench", q); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

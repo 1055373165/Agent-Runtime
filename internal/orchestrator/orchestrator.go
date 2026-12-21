@@ -20,6 +20,7 @@ import (
 	"anvil.dev/anvil/internal/provider"
 	"anvil.dev/anvil/internal/sandbox"
 	"anvil.dev/anvil/internal/store"
+	"anvil.dev/anvil/internal/telemetry"
 	"anvil.dev/anvil/internal/verify"
 )
 
@@ -39,6 +40,8 @@ type Config struct {
 	Memory         memory.Backend
 	MemoryBank     string
 	AutoReflect    bool
+	ScrubSecrets   bool
+	Telemetry      *telemetry.Registry
 	Budget         contexteng.Budget
 	Guardrails     harness.GuardrailsConfig
 	OnEvent        func(kind string, detail string)
@@ -273,6 +276,7 @@ func (o *Orchestrator) Run(ctx context.Context, runID string, goal domain.GoalIn
 	state.LastError = ""
 	_ = saveOrchestratorState(runStore, state)
 	_ = runStore.AppendEvent("orchestrator_completed", len(waves), state.CumulativeUsage)
+	o.cfg.Telemetry.RecordRun("completed")
 	o.emit("phase", string(state.Phase))
 	return state, nil
 }
@@ -350,6 +354,8 @@ func (o *Orchestrator) executeSlice(
 		Gate:          scopedGate,
 		Memory:        o.cfg.Memory,
 		MemoryBank:    o.cfg.MemoryBank,
+		ScrubSecrets:  o.cfg.ScrubSecrets,
+		Telemetry:     o.cfg.Telemetry,
 		Budget:        o.cfg.Budget,
 		Guardrails:    o.cfg.Guardrails,
 		OnEvent: func(kind string, detail string) {
@@ -437,6 +443,7 @@ func (o *Orchestrator) fail(runStore *store.RunStore, state domain.OrchestratorS
 	state.LastError = err.Error()
 	_ = saveOrchestratorState(runStore, state)
 	_ = runStore.AppendEvent("orchestrator_failed", 0, state.LastError)
+	o.cfg.Telemetry.RecordRun("failed")
 	o.emit("orchestrator_failed", state.LastError)
 	return state, err
 }

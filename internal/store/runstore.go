@@ -24,8 +24,8 @@ type RunStore struct {
 }
 
 func Open(baseDir string, runID string) (*RunStore, error) {
-	if runID == "" {
-		return nil, errors.New("run id is required")
+	if err := validateRunID(runID); err != nil {
+		return nil, err
 	}
 	runDir := filepath.Join(baseDir, ".anvil", "runs", runID)
 	for _, sub := range []string{"", "spec", "offload", "artifacts", "checkpoints"} {
@@ -265,10 +265,35 @@ func validateMonotonicLedger(prev domain.FeatureLedger, next domain.FeatureLedge
 	return nil
 }
 
+func validateRunID(runID string) error {
+	if strings.TrimSpace(runID) == "" {
+		return errors.New("run id is required")
+	}
+	if strings.Contains(runID, "..") || strings.ContainsAny(runID, "/\\") {
+		return fmt.Errorf("invalid run id %q: path traversal denied", runID)
+	}
+	return nil
+}
+
 func atomicWriteFile(target string, data []byte) error {
 	tmpPath := fmt.Sprintf("%s.tmp.%d", target, time.Now().UnixNano())
-	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
 		return fmt.Errorf("write temp file: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write temp file: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("sync temp file: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("close temp file: %w", err)
 	}
 	if err := os.Rename(tmpPath, target); err != nil {
 		_ = os.Remove(tmpPath)
@@ -289,6 +314,7 @@ func countTranscriptLines(path string) (int64, error) {
 
 	var count int64
 	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		count++
 	}

@@ -198,3 +198,79 @@ func TestHooksLoadSkillAndSubdirectoryScopedDisclosure(t *testing.T) {
 		t.Fatalf("recall_memory failed: %+v", recRes)
 	}
 }
+
+func TestAtomicEditPreservesPermissionsAndReadRejectsOversizedFile(t *testing.T) {
+	root := t.TempDir()
+	scriptPath := filepath.Join(root, "run.sh")
+	if err := os.WriteFile(scriptPath, []byte("#!/bin/sh\necho old\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bigPath := filepath.Join(root, "big.bin")
+	f, err := os.Create(bigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(17 * 1024 * 1024); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	runner, err := sandbox.NewRunner(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry(ToolContext{WorkspaceRoot: root, Runner: runner, Gate: sandbox.DefaultPolicyGate(true)}, nil)
+	if err := RegisterBuiltinTools(reg); err != nil {
+		t.Fatal(err)
+	}
+
+	editRes := reg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "e1",
+		Name:      "edit_file",
+		Arguments: json.RawMessage(`{"path":"run.sh","target":"echo old","replacement":"echo new"}`),
+	})
+	if editRes.IsError {
+		t.Fatalf("edit_file failed: %s", editRes.Content)
+	}
+	info, err := os.Stat(scriptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("expected file perm 0755 preserved, got %o", info.Mode().Perm())
+	}
+
+	readRes := reg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "r1",
+		Name:      "read_file",
+		Arguments: json.RawMessage(`{"path":"big.bin"}`),
+	})
+	if !readRes.IsError || !strings.Contains(readRes.Content, "limit") {
+		t.Fatalf("expected oversized read_file error, got: %+v", readRes)
+	}
+}
+
+func BenchmarkExecuteBatchReadOnly(b *testing.B) {
+	root := b.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "sample.go"), []byte("package sample\n\nfunc Hello() string { return \"world\" }\n"), 0o644); err != nil {
+		b.Fatal(err)
+	}
+	runner, err := sandbox.NewRunner(root)
+	if err != nil {
+		b.Fatal(err)
+	}
+	reg := NewRegistry(ToolContext{WorkspaceRoot: root, Runner: runner, Gate: sandbox.DefaultPolicyGate(true)}, nil)
+	if err := RegisterBuiltinTools(reg); err != nil {
+		b.Fatal(err)
+	}
+	calls := []domain.ToolCall{
+		{ID: "1", Name: "read_file", Arguments: json.RawMessage(`{"path":"sample.go"}`)},
+		{ID: "2", Name: "list_dir", Arguments: json.RawMessage(`{"path":"."}`)},
+		{ID: "3", Name: "grep_search", Arguments: json.RawMessage(`{"pattern":"Hello"}`)},
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = reg.ExecuteBatch(context.Background(), calls)
+	}
+}

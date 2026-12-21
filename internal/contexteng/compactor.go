@@ -3,6 +3,7 @@ package contexteng
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"anvil.dev/anvil/internal/domain"
 )
@@ -71,8 +72,8 @@ func OffloadToolResult(res domain.ToolResult, thresholdBytes int, offload Offloa
 		tailLen = len(res.Content) / 3
 	}
 
-	head := res.Content[:headLen]
-	tail := res.Content[len(res.Content)-tailLen:]
+	head := slicePrefixUTF8(res.Content, headLen)
+	tail := sliceSuffixUTF8(res.Content, tailLen)
 
 	res.Offloaded = path
 	res.Content = fmt.Sprintf(
@@ -204,7 +205,7 @@ func BuildFallbackSummary(msgs []domain.Message, keepRecent int) string {
 		} else if msg.Role == domain.RoleAssistant && strings.TrimSpace(msg.Text) != "" {
 			snippet := strings.TrimSpace(msg.Text)
 			if len(snippet) > 160 {
-				snippet = snippet[:160] + "..."
+				snippet = slicePrefixUTF8(snippet, 160) + "..."
 			}
 			fmt.Fprintf(&b, "- Assistant noted: %s\n", snippet)
 		} else if msg.Role == domain.RoleTool {
@@ -218,6 +219,34 @@ func BuildFallbackSummary(msgs []domain.Message, keepRecent int) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+func slicePrefixUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	end := maxBytes
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
+}
+
+func sliceSuffixUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	start := len(s) - maxBytes
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
 }
 
 func sanitizeName(raw string) string {

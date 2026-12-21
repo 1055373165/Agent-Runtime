@@ -13,17 +13,20 @@
 Directory structure encodes architectural context. The following unidirectional import graph is **mechanically enforced** by `internal/policy/archguard.go` on every `make check`:
 
 ```text
-cmd/anvil         -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness}
-internal/harness    -> internal/{domain, store, provider, contexteng, aci, policy, verify, gitops}
-internal/verify     -> internal/{domain, sandbox}
-internal/aci        -> internal/{domain, sandbox}
-internal/gitops     -> internal/{domain, sandbox}
-internal/policy     -> internal/{domain}
-internal/sandbox    -> internal/{domain}
-internal/contexteng -> internal/{domain}
-internal/provider   -> internal/{domain}
-internal/store      -> internal/{domain}
-internal/domain     -> (ZERO internal imports; Go stdlib only)
+cmd/anvil              -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, telemetry, verify, gitops, harness, orchestrator, delivery, evals, tui}
+internal/orchestrator  -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, telemetry, verify, gitops, harness}
+internal/harness       -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, memory, telemetry, verify, gitops}
+internal/telemetry     -> internal/{domain}
+internal/verify        -> internal/{domain, sandbox}
+internal/aci           -> internal/{domain, sandbox, memory}
+internal/gitops        -> internal/{domain, sandbox}
+internal/memory        -> internal/{domain, provider}
+internal/policy        -> internal/{domain}
+internal/sandbox       -> internal/{domain}
+internal/contexteng    -> internal/{domain}
+internal/provider      -> internal/{domain}
+internal/store         -> internal/{domain}
+internal/domain        -> (ZERO internal imports; Go stdlib only)
 ```
 
 Violating this DAG (e.g., `provider` importing `harness`, or `domain` importing `store`) fails `make check` immediately with an actionable root-cause remediation message.
