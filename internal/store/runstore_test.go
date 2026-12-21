@@ -62,3 +62,48 @@ func TestRunStoreCheckpointAndMonotonicLedger(t *testing.T) {
 		t.Fatalf("append event: %v", err)
 	}
 }
+
+func TestRunStoreStepSnapshotsAndRewind(t *testing.T) {
+	dir := t.TempDir()
+	rs, err := Open(dir, "rewind-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := rs.SaveCheckpoint(domain.Checkpoint{
+		RunID: "rewind-1",
+		Phase: domain.PhaseDeveloping,
+		Step:  1,
+		Messages: []domain.Message{
+			{Role: domain.RoleUser, Text: "step-1-state"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rs.SaveCheckpoint(domain.Checkpoint{
+		RunID:     "rewind-1",
+		Phase:     domain.PhaseFailed,
+		Step:      3,
+		LastError: "bad detour",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	steps, err := rs.ListStepSnapshots()
+	if err != nil || len(steps) != 2 || steps[0] != 1 || steps[1] != 3 {
+		t.Fatalf("unexpected step snapshots: %v err=%v", steps, err)
+	}
+
+	rewound, err := rs.RewindToStep(1)
+	if err != nil {
+		t.Fatalf("RewindToStep(1): %v", err)
+	}
+	if rewound.Step != 1 || rewound.Phase != domain.PhaseDeveloping || len(rewound.Messages) != 1 {
+		t.Fatalf("unexpected rewound checkpoint: %+v", rewound)
+	}
+
+	loaded, err := rs.LoadCheckpoint()
+	if err != nil || loaded.Step != 1 {
+		t.Fatalf("expected active checkpoint to be rewound to step 1, got %+v err=%v", loaded, err)
+	}
+}

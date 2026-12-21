@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,7 +28,7 @@ func Open(baseDir string, runID string) (*RunStore, error) {
 		return nil, errors.New("run id is required")
 	}
 	runDir := filepath.Join(baseDir, ".agentrt", "runs", runID)
-	for _, sub := range []string{"", "spec", "offload", "artifacts"} {
+	for _, sub := range []string{"", "spec", "offload", "artifacts", "checkpoints"} {
 		if err := os.MkdirAll(filepath.Join(runDir, sub), 0o755); err != nil {
 			return nil, fmt.Errorf("create run dir %s: %w", sub, err)
 		}
@@ -60,7 +63,70 @@ func (s *RunStore) SaveCheckpoint(cp domain.Checkpoint) error {
 	if err != nil {
 		return fmt.Errorf("marshal checkpoint: %w", err)
 	}
-	return atomicWriteFile(filepath.Join(s.runDir, "checkpoint.json"), data)
+	if err := atomicWriteFile(filepath.Join(s.runDir, "checkpoint.json"), data); err != nil {
+		return err
+	}
+	stepPath := filepath.Join(s.runDir, "checkpoints", fmt.Sprintf("step-%d.json", cp.Step))
+	return atomicWriteFile(stepPath, data)
+}
+
+func (s *RunStore) ListStepSnapshots() ([]int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	entries, err := os.ReadDir(filepath.Join(s.runDir, "checkpoints"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var steps []int
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, "step-") || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		rawNum := strings.TrimSuffix(strings.TrimPrefix(name, "step-"), ".json")
+		if n, convErr := strconv.Atoi(rawNum); convErr == nil {
+			steps = append(steps, n)
+		}
+	}
+	sort.Ints(steps)
+	return steps, nil
+}
+
+func (s *RunStore) RewindToStep(step int) (domain.Checkpoint, error) {
+	s.mu.Lock()
+	stepPath := filepath.Join(s.runDir, "checkpoints", fmt.Sprintf("step-%d.json", step))
+	data, err := os.ReadFile(stepPath)
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Checkpoint{}, fmt.Errorf("read step %d snapshot: %w", step, err)
+	}
+	var cp domain.Checkpoint
+	if err := json.Unmarshal(data, &cp); err != nil {
+		s.mu.Unlock()
+		return domain.Checkpoint{}, fmt.Errorf("unmarshal step %d snapshot: %w", step, err)
+	}
+	if cp.Phase == domain.PhaseFailed {
+		cp.Phase = domain.PhaseDeveloping
+	}
+	cp.LastError = ""
+	cp.UpdatedAt = time.Now().UTC()
+	outData, err := json.MarshalIndent(cp, "", "  ")
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Checkpoint{}, err
+	}
+	if err := atomicWriteFile(filepath.Join(s.runDir, "checkpoint.json"), outData); err != nil {
+		s.mu.Unlock()
+		return domain.Checkpoint{}, err
+	}
+	s.mu.Unlock()
+
+	_ = s.AppendEvent("checkpoint_rewound", cp.Step, map[string]any{"target_step": step})
+	return cp, nil
 }
 
 func (s *RunStore) LoadCheckpoint() (domain.Checkpoint, error) {

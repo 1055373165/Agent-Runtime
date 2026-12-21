@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +19,7 @@ type ToolContext struct {
 	WorkspaceRoot string
 	Runner        *sandbox.Runner
 	Gate          sandbox.PermissionGate
+	Hooks         *sandbox.HookRunner
 }
 
 type Tool interface {
@@ -26,17 +30,19 @@ type Tool interface {
 type OffloadHook func(res domain.ToolResult) domain.ToolResult
 
 type Registry struct {
-	mu      sync.RWMutex
-	tools   map[string]Tool
-	tctx    ToolContext
-	offload OffloadHook
+	mu            sync.RWMutex
+	tools         map[string]Tool
+	tctx          ToolContext
+	offload       OffloadHook
+	disclosedDirs map[string]bool
 }
 
 func NewRegistry(tctx ToolContext, offload OffloadHook) *Registry {
 	return &Registry{
-		tools:   make(map[string]Tool),
-		tctx:    tctx,
-		offload: offload,
+		tools:         make(map[string]Tool),
+		tctx:          tctx,
+		offload:       offload,
+		disclosedDirs: make(map[string]bool),
 	}
 }
 
@@ -124,8 +130,9 @@ func (r *Registry) ExecuteOne(ctx context.Context, call domain.ToolCall) domain.
 	}
 
 	schema := tool.Schema()
+	target := extractTargetHint(call.Arguments)
+
 	if r.tctx.Gate != nil {
-		target := extractTargetHint(call.Arguments)
 		if err := r.tctx.Gate.Authorize(ctx, sandbox.ApprovalRequest{
 			ToolName: schema.Name,
 			Risk:     schema.Risk,
@@ -136,6 +143,23 @@ func (r *Registry) ExecuteOne(ctx context.Context, call domain.ToolCall) domain.
 				ToolCallID: call.ID,
 				ToolName:   call.Name,
 				Content:    fmt.Sprintf("permission_error: %v", err),
+				IsError:    true,
+				DurationMS: time.Since(start).Milliseconds(),
+			}
+		}
+	}
+
+	if r.tctx.Hooks != nil && r.tctx.Hooks.HasRules() {
+		if _, hookErr := r.tctx.Hooks.Fire(ctx, sandbox.HookInput{
+			Event:    domain.HookPreToolUse,
+			ToolName: schema.Name,
+			Target:   target,
+			ArgsJSON: string(call.Arguments),
+		}); hookErr != nil {
+			return domain.ToolResult{
+				ToolCallID: call.ID,
+				ToolName:   call.Name,
+				Content:    fmt.Sprintf("hook_blocked: %v", hookErr),
 				IsError:    true,
 				DurationMS: time.Since(start).Milliseconds(),
 			}
@@ -156,12 +180,90 @@ func (r *Registry) ExecuteOne(ctx context.Context, call domain.ToolCall) domain.
 		} else {
 			res.Content = fmt.Sprintf("tool_error: %v\n%s", err, res.Content)
 		}
+	} else if scopedNote := r.discoverScopedBriefing(schema.Name, target); scopedNote != "" {
+		res.Content = strings.TrimRight(res.Content, "\n") + "\n\n" + scopedNote
+	}
+
+	if r.tctx.Hooks != nil && r.tctx.Hooks.HasRules() {
+		if _, hookErr := r.tctx.Hooks.Fire(ctx, sandbox.HookInput{
+			Event:    domain.HookPostToolUse,
+			ToolName: schema.Name,
+			Target:   target,
+			ArgsJSON: string(call.Arguments),
+			IsError:  res.IsError,
+		}); hookErr != nil {
+			res.IsError = true
+			res.Content = strings.TrimRight(res.Content, "\n") + "\nhook_blocked: " + hookErr.Error()
+		}
 	}
 
 	if r.offload != nil {
 		res = r.offload(res)
 	}
 	return res
+}
+
+func (r *Registry) discoverScopedBriefing(toolName string, target string) string {
+	switch toolName {
+	case "read_file", "edit_file", "write_file", "list_dir":
+	default:
+		return ""
+	}
+	if strings.TrimSpace(target) == "" || strings.TrimSpace(r.tctx.WorkspaceRoot) == "" {
+		return ""
+	}
+
+	safeTarget, err := sandbox.ResolveSafePath(r.tctx.WorkspaceRoot, target)
+	if err != nil {
+		return ""
+	}
+	safeRoot, err := sandbox.ResolveSafePath(r.tctx.WorkspaceRoot, ".")
+	if err != nil {
+		return ""
+	}
+
+	dir := safeTarget
+	if info, statErr := os.Stat(safeTarget); statErr != nil || !info.IsDir() {
+		dir = filepath.Dir(safeTarget)
+	}
+
+	var notes []string
+	cur := dir
+	for cur != safeRoot && strings.HasPrefix(cur, safeRoot+string(filepath.Separator)) {
+		relDir, relErr := filepath.Rel(safeRoot, cur)
+		if relErr != nil || relDir == "." {
+			break
+		}
+		relSlash := filepath.ToSlash(relDir)
+
+		r.mu.Lock()
+		already := r.disclosedDirs[relSlash]
+		if !already {
+			r.disclosedDirs[relSlash] = true
+		}
+		r.mu.Unlock()
+
+		if !already {
+			for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
+				raw, readErr := os.ReadFile(filepath.Join(cur, name))
+				if readErr == nil && strings.TrimSpace(string(raw)) != "" {
+					notes = append(notes, fmt.Sprintf("--- Scoped Directory Instructions (%s/%s) ---\n%s", relSlash, name, strings.TrimSpace(string(raw))))
+					break
+				}
+			}
+		}
+
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+
+	if len(notes) == 0 {
+		return ""
+	}
+	return strings.Join(notes, "\n\n")
 }
 
 func (r *Registry) isReadOnly(name string) bool {
@@ -179,7 +281,7 @@ func extractTargetHint(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return ""
 	}
-	for _, key := range []string{"command", "path", "url", "pattern"} {
+	for _, key := range []string{"command", "path", "url", "pattern", "name"} {
 		if val, ok := m[key].(string); ok && val != "" {
 			return val
 		}

@@ -27,6 +27,7 @@ func RegisterBuiltinTools(r *Registry) error {
 		writeFileTool{},
 		grepSearchTool{},
 		runShellTool{},
+		loadSkillTool{},
 	}
 	for _, t := range builtins {
 		if err := r.Register(t); err != nil {
@@ -468,4 +469,77 @@ func shouldSkipWalkDir(name string) bool {
 	default:
 		return false
 	}
+}
+
+type loadSkillTool struct{}
+
+func (loadSkillTool) Schema() domain.ToolSchema {
+	return domain.ToolSchema{
+		Name:        "load_skill",
+		Description: "Progressively disclose the full SKILL.md procedural playbook for a skill listed in the L0 Skills Index.",
+		Risk:        domain.RiskReadOnly,
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string","description":"Exact skill name from the L0 Skills Index"}},"required":["name"]}`),
+	}
+}
+
+func (loadSkillTool) Execute(_ context.Context, tctx ToolContext, args json.RawMessage) (string, error) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(args, &in); err != nil {
+		return "", fmt.Errorf("invalid arguments: %w", err)
+	}
+	target := strings.TrimSpace(in.Name)
+	if target == "" {
+		return "", errors.New("skill name is required")
+	}
+
+	candidates := []string{
+		filepath.Join(".agentrt", "skills"),
+		filepath.Join(".agents", "skills"),
+	}
+	for _, base := range candidates {
+		dirPath, err := sandbox.ResolveSafePath(tctx.WorkspaceRoot, base)
+		if err != nil {
+			continue
+		}
+		entries, err := os.ReadDir(dirPath)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			skillPath := filepath.Join(dirPath, entry.Name(), "SKILL.md")
+			raw, readErr := os.ReadFile(skillPath)
+			if readErr != nil {
+				continue
+			}
+			content := string(raw)
+			if entry.Name() == target || extractFrontmatterName(content) == target {
+				return fmt.Sprintf("Skill: %s\n\n%s", target, strings.TrimSpace(content)), nil
+			}
+		}
+	}
+	return "", fmt.Errorf("skill %q not found under .agentrt/skills or .agents/skills", target)
+}
+
+func extractFrontmatterName(content string) string {
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	if len(lines) < 3 || strings.TrimSpace(lines[0]) != "---" {
+		return ""
+	}
+	for i := 1; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "---" {
+			break
+		}
+		if strings.HasPrefix(trimmed, "name:") {
+			val := strings.TrimSpace(strings.TrimPrefix(trimmed, "name:"))
+			val = strings.Trim(val, `"'`)
+			return val
+		}
+	}
+	return ""
 }

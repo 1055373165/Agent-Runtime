@@ -24,6 +24,7 @@ import (
 type Config struct {
 	WorkspaceRoot  string
 	Model          string
+	Models         domain.ModelProfile
 	Provider       provider.Client
 	PolicyEngine   *policy.Engine
 	DisablePolicy  bool
@@ -31,6 +32,7 @@ type Config struct {
 	UIVerifyScript string
 	UIVerifyURL    string
 	Gate           sandbox.PermissionGate
+	Hooks          *sandbox.HookRunner
 	Budget         contexteng.Budget
 	Guardrails     GuardrailsConfig
 	DisableGitOps  bool
@@ -50,9 +52,13 @@ func NewEngine(cfg Config) (*Engine, error) {
 	if cfg.Provider == nil {
 		return nil, errors.New("provider client is required")
 	}
-	if strings.TrimSpace(cfg.Model) == "" {
+	if cfg.Models.Primary == "" {
+		cfg.Models.Primary = strings.TrimSpace(cfg.Model)
+	}
+	if cfg.Models.Primary == "" {
 		return nil, errors.New("model is required")
 	}
+	cfg.Model = cfg.Models.Primary
 	if cfg.Gate == nil {
 		cfg.Gate = sandbox.DefaultPolicyGate(true)
 	}
@@ -127,6 +133,15 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 		return e.failRun(runStore, cp, err)
 	}
 
+	hooks := e.cfg.Hooks
+	if hooks == nil {
+		loadedHooks, hookErr := sandbox.LoadHookRunner(runner, e.cfg.WorkspaceRoot)
+		if hookErr != nil {
+			return e.failRun(runStore, cp, hookErr)
+		}
+		hooks = loadedHooks
+	}
+
 	offloadHook := func(res domain.ToolResult) domain.ToolResult {
 		return contexteng.OffloadToolResult(res, e.cfg.Budget.OffloadBytesThreshold, runStore.WriteOffload)
 	}
@@ -134,6 +149,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 		WorkspaceRoot: e.cfg.WorkspaceRoot,
 		Runner:        runner,
 		Gate:          e.cfg.Gate,
+		Hooks:         hooks,
 	}, offloadHook)
 	if err := aci.RegisterBuiltinTools(registry); err != nil {
 		return e.failRun(runStore, cp, err)
@@ -293,6 +309,24 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 			_ = runStore.SaveCheckpoint(cp)
 			e.emit("phase", string(cp.Phase))
 
+			if hooks != nil && hooks.HasRules() {
+				if _, stopErr := hooks.Fire(ctx, sandbox.HookInput{
+					Event:    domain.HookStop,
+					ToolName: "stop",
+					Target:   active.ID,
+				}); stopErr != nil {
+					cp.Messages = append(cp.Messages, domain.Message{
+						Role:      domain.RoleUser,
+						Text:      fmt.Sprintf("STOP HOOK BLOCKED COMPLETION: %v\nResolve this deterministic hook failure before finishing.", stopErr),
+						Timestamp: time.Now().UTC(),
+					})
+					cp.Phase = domain.PhaseDeveloping
+					_ = runStore.SaveCheckpoint(cp)
+					e.emit("stop_hook_blocked", stopErr.Error())
+					continue
+				}
+			}
+
 			policyReport := domain.PolicyReport{Passed: true, CheckedAt: time.Now().UTC()}
 			if !e.cfg.DisablePolicy && e.cfg.PolicyEngine != nil {
 				report, polErr := e.cfg.PolicyEngine.Check(e.cfg.WorkspaceRoot)
@@ -340,7 +374,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 					}
 				}
 
-				verdict, revUsage, revErr := RunZeroBiasReview(ctx, e.cfg.Provider, e.cfg.Model, ReviewInput{
+				verdict, revUsage, revErr := RunZeroBiasReview(ctx, e.cfg.Provider, e.cfg.Models.ReviewerModel(), ReviewInput{
 					Goal:         cp.Goal,
 					ArchSpec:     ledger.ArchitectureSpec,
 					Feature:      *active,

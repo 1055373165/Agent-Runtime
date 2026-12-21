@@ -27,10 +27,14 @@ func DefaultArchitectureRules() ArchitectureRules {
 			"contexteng": {"domain"},
 			"sandbox":    {"domain"},
 			"policy":     {"domain"},
-			"aci":        {"domain", "sandbox"},
-			"verify":     {"domain", "sandbox"},
-			"gitops":     {"domain", "sandbox"},
-			"harness":    {"domain", "store", "provider", "contexteng", "sandbox", "aci", "policy", "verify", "gitops"},
+			"aci":          {"domain", "sandbox"},
+			"verify":       {"domain", "sandbox"},
+			"gitops":       {"domain", "sandbox"},
+			"harness":      {"domain", "store", "provider", "contexteng", "sandbox", "aci", "policy", "verify", "gitops"},
+			"orchestrator": {"domain", "store", "provider", "contexteng", "sandbox", "aci", "policy", "verify", "gitops", "harness"},
+			"delivery":     {"domain", "sandbox", "gitops", "verify"},
+			"evals":        {"domain", "store", "provider", "sandbox", "verify"},
+			"tui":          {"domain", "store", "orchestrator"},
 		},
 	}
 }

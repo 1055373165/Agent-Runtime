@@ -45,6 +45,25 @@ func (l *Loader) BuildSystemPrefix() (string, error) {
 		b.WriteString("\n")
 	}
 
+	if briefingFile, briefingText := ReadRootBriefing(l.WorkspaceRoot); briefingText != "" {
+		fmt.Fprintf(&b, "\n## L0 Project Briefing (%s)\n", briefingFile)
+		b.WriteString(briefingText)
+		b.WriteString("\n")
+	}
+
+	if memoryText := ReadBoundedMemory(l.WorkspaceRoot); memoryText != "" {
+		b.WriteString("\n## L0 Bounded Auto-Memory (MEMORY.md)\n")
+		b.WriteString(memoryText)
+		b.WriteString("\n")
+	}
+
+	if skills, err := DiscoverSkills(l.WorkspaceRoot); err == nil && len(skills) > 0 {
+		b.WriteString("\n## L0 Progressive Skills Index (call load_skill only when relevant)\n")
+		for _, s := range skills {
+			fmt.Fprintf(&b, "- %s: %s\n", s.Name, s.Description)
+		}
+	}
+
 	return b.String(), nil
 }
 

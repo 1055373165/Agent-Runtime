@@ -15,12 +15,13 @@ import (
 
 	"github.com/1055373165/Agent-Runtime/internal/domain"
 	"github.com/1055373165/Agent-Runtime/internal/harness"
+	"github.com/1055373165/Agent-Runtime/internal/orchestrator"
 	"github.com/1055373165/Agent-Runtime/internal/policy"
 	"github.com/1055373165/Agent-Runtime/internal/provider"
 	"github.com/1055373165/Agent-Runtime/internal/store"
 )
 
-const runtimeVersion = "0.1.0-phase1"
+const runtimeVersion = "0.4.0"
 
 type attachmentFlags []domain.Attachment
 
@@ -52,6 +53,18 @@ func main() {
 		err = runPolicyCommand(os.Args[2:])
 	case "run":
 		err = runAgentCommand(os.Args[2:])
+	case "orchestrate":
+		err = runOrchestrateCommand(os.Args[2:])
+	case "deliver":
+		err = runDeliverCommand(os.Args[2:])
+	case "fuzz":
+		err = runFuzzCommand(os.Args[2:])
+	case "eval":
+		err = runEvalCommand(os.Args[2:])
+	case "tui":
+		err = runTUICommand(os.Args[2:])
+	case "rewind":
+		err = runRewindCommand(os.Args[2:])
 	case "inspect":
 		err = runInspectCommand(os.Args[2:])
 	case "version", "-v", "--version":
@@ -78,6 +91,12 @@ func printUsage() {
 	fmt.Println("Usage:")
 	fmt.Println("  agentrt policy check --root <dir> [--json]")
 	fmt.Println("  agentrt run --goal <text> [--workspace .] [--provider anthropic|openai] [--model <id>] [--resume <run-id>]")
+	fmt.Println("  agentrt orchestrate --goal <text> [--workspace .] [--concurrency 3] [--provider anthropic|openai] [--model <id>]")
+	fmt.Println("  agentrt deliver [--workspace .] [--base main] [--canary-url <url>] [--rollback-cmd <cmd>] [--dry-run=true]")
+	fmt.Println("  agentrt fuzz [--mode http|go] [--url <url>] [--seed 42] [--iterations 40]")
+	fmt.Println("  agentrt eval [--suite docs/eval-suite.json] [--workspace .] [--provider anthropic|openai]")
+	fmt.Println("  agentrt tui --run <run-id> [--workspace .] [--once]")
+	fmt.Println("  agentrt rewind --run <run-id> [--step <N> | --list] [--workspace .]")
 	fmt.Println("  agentrt inspect --run <run-id> [--workspace .]")
 	fmt.Println("  agentrt version")
 }
@@ -128,7 +147,9 @@ func runAgentCommand(args []string) error {
 	goalText := fs.String("goal", "", "goal description for autonomous execution")
 	workspace := fs.String("workspace", ".", "target workspace directory")
 	providerName := fs.String("provider", "anthropic", "LLM protocol adapter: anthropic | openai")
-	model := fs.String("model", "", "model identifier (defaults per provider)")
+	model := fs.String("model", "", "primary model identifier (defaults per provider)")
+	fastModel := fs.String("fast-model", "", "optional lighter/faster model for exploration/summarization")
+	reviewerModel := fs.String("reviewer-model", "", "optional separate model for Zero-Bias Independent Reviewer")
 	baseURL := fs.String("base-url", "", "optional custom API base URL")
 	apiKeyEnv := fs.String("api-key-env", "", "optional custom environment variable holding API key")
 	runID := fs.String("run-id", "", "optional run ID (auto-generated if omitted)")
@@ -163,7 +184,12 @@ func runAgentCommand(args []string) error {
 	cfg := harness.Config{
 		WorkspaceRoot: absWorkspace,
 		Model:         resolvedModel,
-		Provider:      client,
+		Models: domain.ModelProfile{
+			Primary:  resolvedModel,
+			Fast:     *fastModel,
+			Reviewer: *reviewerModel,
+		},
+		Provider: client,
 		DisablePolicy: *noPolicy,
 		DisableGitOps: *noGit,
 		DisableReview: *noReview,
@@ -222,6 +248,98 @@ func runAgentCommand(args []string) error {
 	return err
 }
 
+func runOrchestrateCommand(args []string) error {
+	fs := flag.NewFlagSet("orchestrate", flag.ContinueOnError)
+	goalText := fs.String("goal", "", "goal description for bounded-context multi-agent execution")
+	workspace := fs.String("workspace", ".", "target git workspace directory")
+	providerName := fs.String("provider", "anthropic", "LLM protocol adapter: anthropic | openai")
+	model := fs.String("model", "", "primary model identifier (defaults per provider)")
+	fastModel := fs.String("fast-model", "", "optional lighter/faster model for Read-Only Explorer")
+	reviewerModel := fs.String("reviewer-model", "", "optional model for Zero-Bias Independent Reviewer")
+	baseURL := fs.String("base-url", "", "optional custom API base URL")
+	apiKeyEnv := fs.String("api-key-env", "", "optional custom environment variable holding API key")
+	runID := fs.String("run-id", "", "optional run ID (auto-generated if omitted)")
+	concurrency := fs.Int("concurrency", 3, "maximum concurrent bounded-context worktree workers")
+	noExplorer := fs.Bool("no-explorer", false, "skip ephemeral read-only codebase explorer")
+	keepWorktrees := fs.Bool("keep-worktrees", false, "keep slice git worktrees after integration")
+	maxSteps := fs.Int("max-steps", 40, "maximum builder steps per context slice")
+	maxTokens := fs.Int("max-tokens", 400000, "maximum token budget per context slice")
+	noPolicy := fs.Bool("no-policy", false, "disable Policy-as-Code gate")
+	noReview := fs.Bool("no-review", false, "disable Zero-Bias Independent Code Review")
+	var attachments attachmentFlags
+	fs.Var(&attachments, "attach", "multimodal context attachment formatted as kind:location (repeatable)")
+
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if strings.TrimSpace(*goalText) == "" {
+		return errors.New("--goal is required")
+	}
+
+	absWorkspace, err := filepath.Abs(*workspace)
+	if err != nil {
+		return err
+	}
+
+	client, resolvedModel, err := buildProviderClient(*providerName, *model, *baseURL, *apiKeyEnv)
+	if err != nil {
+		return err
+	}
+
+	orch, err := orchestrator.New(orchestrator.Config{
+		WorkspaceRoot: absWorkspace,
+		Model:         resolvedModel,
+		Models: domain.ModelProfile{
+			Primary:  resolvedModel,
+			Fast:     *fastModel,
+			Reviewer: *reviewerModel,
+		},
+		Provider: client,
+		MaxConcurrency: *concurrency,
+		EnableExplorer: !*noExplorer,
+		KeepWorktrees:  *keepWorktrees,
+		DisablePolicy:  *noPolicy,
+		DisableReview:  *noReview,
+		Guardrails: harness.GuardrailsConfig{
+			MaxSteps:          *maxSteps,
+			MaxTotalTokens:    *maxTokens,
+			DoomLoopWindow:    8,
+			DoomLoopThreshold: 3,
+		},
+		OnEvent: func(kind string, detail string) {
+			fmt.Fprintf(os.Stderr, "[agentrt:%s] %s\n", kind, detail)
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	id := *runID
+	if id == "" {
+		id = "orch-" + time.Now().UTC().Format("20060102-150405")
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	state, err := orch.Run(ctx, id, domain.GoalInput{
+		Goal:        *goalText,
+		Workspace:   absWorkspace,
+		Attachments: attachments,
+	})
+
+	fmt.Fprintf(os.Stderr, "\nOrchestration %s finished: phase=%s branch=%s slices=%d tokens_in=%d tokens_out=%d cache_read=%d\n",
+		state.RunID,
+		state.Phase,
+		state.IntegrationBranch,
+		len(state.Plan.Slices),
+		state.CumulativeUsage.InputTokens,
+		state.CumulativeUsage.OutputTokens,
+		state.CumulativeUsage.CacheReadTokens,
+	)
+	return err
+}
+
 func runInspectCommand(args []string) error {
 	fs := flag.NewFlagSet("inspect", flag.ContinueOnError)
 	runID := fs.String("run", "", "run ID to inspect")
@@ -237,6 +355,34 @@ func runInspectCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+
+	if orchState, orchErr := orchestrator.LoadOrchestratorState(absWorkspace, *runID); orchErr == nil {
+		fmt.Printf("Run ID:             %s (multi-agent orchestrator)\n", orchState.RunID)
+		fmt.Printf("Phase:              %s\n", orchState.Phase)
+		fmt.Printf("Integration Branch: %s\n", orchState.IntegrationBranch)
+		fmt.Printf("Tokens:             in=%d out=%d cache_read=%d cache_write=%d\n",
+			orchState.CumulativeUsage.InputTokens,
+			orchState.CumulativeUsage.OutputTokens,
+			orchState.CumulativeUsage.CacheReadTokens,
+			orchState.CumulativeUsage.CacheWriteTokens,
+		)
+		if orchState.LastError != "" {
+			fmt.Printf("Last Error:         %s\n", orchState.LastError)
+		}
+		fmt.Printf("Context Slices (%d):\n", len(orchState.Plan.Slices))
+		for _, s := range orchState.Plan.Slices {
+			fmt.Printf("  [%s] %s: %s | owned=%v", s.Status, s.ID, s.Title, s.OwnedPaths)
+			if len(s.DependsOn) > 0 {
+				fmt.Printf(" | depends_on=%v", s.DependsOn)
+			}
+			if s.MergeCommitSHA != "" {
+				fmt.Printf(" | merged=%s", s.MergeCommitSHA)
+			}
+			fmt.Println("")
+		}
+		return nil
+	}
+
 	rs, err := store.Open(absWorkspace, *runID)
 	if err != nil {
 		return err

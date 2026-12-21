@@ -84,3 +84,105 @@ func TestPolicyGateEnforcesRiskBoundaries(t *testing.T) {
 		t.Fatalf("expected approver to allow external network: %v", err)
 	}
 }
+
+func TestScopedGateEnforcesOwnedPathsBoundaries(t *testing.T) {
+	root := t.TempDir()
+	scoped := NewScopedGate(DefaultPolicyGate(true), root, []string{"pkg/alpha", "docs/spec.md"})
+
+	if err := scoped.Authorize(context.Background(), ApprovalRequest{
+		ToolName: "write_file",
+		Risk:     domain.RiskWriteWorkspace,
+		Target:   "pkg/alpha/service.go",
+	}); err != nil {
+		t.Fatalf("expected write inside owned directory to succeed: %v", err)
+	}
+
+	if err := scoped.Authorize(context.Background(), ApprovalRequest{
+		ToolName: "edit_file",
+		Risk:     domain.RiskWriteWorkspace,
+		Target:   "docs/spec.md",
+	}); err != nil {
+		t.Fatalf("expected write to exact owned file to succeed: %v", err)
+	}
+
+	if err := scoped.Authorize(context.Background(), ApprovalRequest{
+		ToolName: "write_file",
+		Risk:     domain.RiskWriteWorkspace,
+		Target:   "pkg/beta/service.go",
+	}); err == nil {
+		t.Fatalf("expected write outside owned_paths to be rejected")
+	}
+
+	if err := scoped.Authorize(context.Background(), ApprovalRequest{
+		ToolName: "read_file",
+		Risk:     domain.RiskReadOnly,
+		Target:   "pkg/beta/service.go",
+	}); err != nil {
+		t.Fatalf("expected read outside owned_paths to remain allowed: %v", err)
+	}
+}
+
+func TestLifecycleHookRunnerBlocksOnExitCode2AndFiresPostHook(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".agentrt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hooksJSON := `{
+		"hooks": [
+			{
+				"name": "block-dotenv",
+				"event": "pre_tool_use",
+				"tool_matcher": "read_file,edit_file",
+				"command": "case \"$AGENTRT_TOOL_TARGET\" in *.env*) echo 'secrets file access forbidden' >&2; exit 2;; esac"
+			},
+			{
+				"name": "post-write-marker",
+				"event": "post_tool_use",
+				"tool_matcher": "write_file",
+				"command": "printf '%s' \"$AGENTRT_TOOL_TARGET\" > hook_touched.txt"
+			}
+		]
+	}`
+	if err := os.WriteFile(filepath.Join(root, ".agentrt", "hooks.json"), []byte(hooksJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	runner, err := NewRunner(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks, err := LoadHookRunner(runner, root)
+	if err != nil {
+		t.Fatalf("LoadHookRunner: %v", err)
+	}
+
+	_, err = hooks.Fire(context.Background(), HookInput{
+		Event:    domain.HookPreToolUse,
+		ToolName: "read_file",
+		Target:   "config/.env.prod",
+	})
+	if err == nil || !strings.Contains(err.Error(), "secrets file access forbidden") {
+		t.Fatalf("expected exit-2 hard block with stderr feedback, got: %v", err)
+	}
+
+	if _, err := hooks.Fire(context.Background(), HookInput{
+		Event:    domain.HookPreToolUse,
+		ToolName: "read_file",
+		Target:   "README.md",
+	}); err != nil {
+		t.Fatalf("expected normal file read to pass hook: %v", err)
+	}
+
+	if _, err := hooks.Fire(context.Background(), HookInput{
+		Event:    domain.HookPostToolUse,
+		ToolName: "write_file",
+		Target:   "pkg/a.go",
+	}); err != nil {
+		t.Fatalf("expected post_tool_use hook to succeed: %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(root, "hook_touched.txt"))
+	if err != nil || string(raw) != "pkg/a.go" {
+		t.Fatalf("expected post hook side effect 'pkg/a.go', got %q err=%v", string(raw), err)
+	}
+}

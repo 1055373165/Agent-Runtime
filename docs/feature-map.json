@@ -37,6 +37,41 @@
       "entry": "internal/verify + tools/verify-ui",
       "owner_packages": ["internal/verify"],
       "observable_success": "Executes static gates, test suites, and optional UI sidecar driver to emit a structured VerificationBundle with pass/fail proof artifacts."
+    },
+    {
+      "id": "cli-orchestrate-multiagent",
+      "name": "Bounded-Context Parallel Multi-Agent Orchestrator",
+      "entry": "agentrt orchestrate --goal <goal> [--concurrency 3]",
+      "owner_packages": ["internal/orchestrator", "internal/gitops", "internal/sandbox"],
+      "observable_success": "Plans an acyclic DAG of disjoint-ownership context slices, executes parallel workers in isolated git worktrees with ScopedGate write enforcement, exchanges typed artifacts via the Artifact Bus, merges with conflict resolution, and verifies the integrated tree."
+    },
+    {
+      "id": "cli-delivery-canary",
+      "name": "Automated PR Delivery & Canary Post-Deploy Verification",
+      "entry": "agentrt deliver [--base main] [--canary-url <url>] [--rollback-cmd <cmd>] [--dry-run]",
+      "owner_packages": ["internal/delivery", "internal/gitops", "internal/verify"],
+      "observable_success": "Generates evidence-backed PR receipts, verifies live canary HTTP SLOs across consecutive rounds, and triggers deterministic rollback if any probe fails."
+    },
+    {
+      "id": "cli-release-fuzz-and-blind-eval",
+      "name": "Deterministic Release Fuzzing & Blind Sub-Agent Eval Suite",
+      "entry": "agentrt fuzz / agentrt eval",
+      "owner_packages": ["internal/evals"],
+      "observable_success": "Executes reproducible seeded HTTP/Go release fuzzing catching 5xx crashes with reproducers, and scores observable behaviors via an isolated blind evaluator."
+    },
+    {
+      "id": "cli-observability-tui",
+      "name": "Zero-Dependency Live ANSI Observability Dashboard",
+      "entry": "agentrt tui --run <run-id> [--once]",
+      "owner_packages": ["internal/tui"],
+      "observable_success": "Displays live run phase, Prefix KV-Cache hit rate, feature/slice ownership progress matrix, and Typed Artifact Bus stream."
+    },
+    {
+      "id": "steering-hooks-skills-rewind",
+      "name": "Deterministic Lifecycle Hooks, Progressive Skills, Scoped Instructions & Rewind",
+      "entry": ".agentrt/hooks.json + SKILL.md + AGENTS.md + agentrt rewind --run <id> --step <N>",
+      "owner_packages": ["internal/sandbox", "internal/contexteng", "internal/aci", "internal/store"],
+      "observable_success": "Enforces zero-exception pre/post/stop hooks with exit-2 blocking, discloses SKILL.md metadata in L0 and full body via load_skill, loads root/subdirectory AGENTS.md and bounded MEMORY.md, routes Explorer/Reviewer models via ModelProfile, and rewinds checkpoints to any prior step."
     }
   ]
 }

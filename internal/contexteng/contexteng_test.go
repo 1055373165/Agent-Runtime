@@ -96,3 +96,48 @@ func TestOffloadAndMicroCompactAndSafeSummarySplit(t *testing.T) {
 		t.Fatalf("expected NeedsSummarization to trigger on tight budget")
 	}
 }
+
+func TestProgressiveSkillsAndRootBriefingAndBoundedMemory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("Run `make check` before completing tasks.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".agentrt", "skills", "release-check"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	skillDoc := "---\nname: release-check\ndescription: Verify release artifacts and canary probes\n---\n\nHEAVY_PLAYBOOK_BODY_MUST_NOT_BE_IN_L0\n"
+	if err := os.WriteFile(filepath.Join(dir, ".agentrt", "skills", "release-check", "SKILL.md"), []byte(skillDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var manyLines strings.Builder
+	for i := 1; i <= 250; i++ {
+		manyLines.WriteString("memory-entry\n")
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".agentrt", "MEMORY.md"), []byte(manyLines.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	loader := NewLoader(dir)
+	prefix, err := loader.BuildSystemPrefix()
+	if err != nil {
+		t.Fatalf("BuildSystemPrefix: %v", err)
+	}
+	if !strings.Contains(prefix, "Run `make check`") {
+		t.Fatalf("expected root AGENTS.md briefing in L0 prefix")
+	}
+	if !strings.Contains(prefix, "memory truncated at 200 lines") {
+		t.Fatalf("expected MEMORY.md to be bounded at 200 lines")
+	}
+	if !strings.Contains(prefix, "- release-check: Verify release artifacts") {
+		t.Fatalf("expected skill frontmatter in L0 index")
+	}
+	if strings.Contains(prefix, "HEAVY_PLAYBOOK_BODY_MUST_NOT_BE_IN_L0") {
+		t.Fatalf("skill body must NOT be eagerly injected into L0 prefix")
+	}
+
+	meta, body, err := LoadSkillBody(dir, "release-check")
+	if err != nil || meta.Name != "release-check" || !strings.Contains(body, "HEAVY_PLAYBOOK_BODY_MUST_NOT_BE_IN_L0") {
+		t.Fatalf("LoadSkillBody failed: meta=%+v err=%v", meta, err)
+	}
+}

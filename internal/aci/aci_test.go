@@ -3,6 +3,8 @@ package aci
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,8 +29,8 @@ func TestBuiltinToolsAndDeterministicSchemasAndBatchExecution(t *testing.T) {
 	}
 
 	schemas := reg.Schemas()
-	if len(schemas) != 6 {
-		t.Fatalf("expected 6 builtin tools, got %d", len(schemas))
+	if len(schemas) != 7 {
+		t.Fatalf("expected 7 builtin tools, got %d", len(schemas))
 	}
 	for i := 1; i < len(schemas); i++ {
 		if schemas[i-1].Name >= schemas[i].Name {
@@ -88,5 +90,83 @@ func TestBuiltinToolsAndDeterministicSchemasAndBatchExecution(t *testing.T) {
 	})
 	if shellRes.IsError || !strings.Contains(shellRes.Content, "ok-shell") {
 		t.Fatalf("unexpected run_shell result: %+v", shellRes)
+	}
+}
+
+func TestHooksLoadSkillAndSubdirectoryScopedDisclosure(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "pkg", "billing"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "pkg", "billing", "AGENTS.md"), []byte("Always use integer cents for currency."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "pkg", "billing", "ledger.go"), []byte("package billing\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".agentrt", "skills", "db-migrate"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".agentrt", "skills", "db-migrate", "SKILL.md"), []byte("---\nname: db-migrate\ndescription: Safe migration steps\n---\nRun dry-run first.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	runner, err := sandbox.NewRunner(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks := sandbox.NewHookRunner(runner, []domain.HookRule{
+		{
+			Name:        "deny-env",
+			Event:       domain.HookPreToolUse,
+			ToolMatcher: "read_file",
+			Command:     `case "$AGENTRT_TOOL_TARGET" in *.env) echo "no secrets" >&2; exit 2;; esac`,
+		},
+	})
+
+	reg := NewRegistry(ToolContext{
+		WorkspaceRoot: root,
+		Runner:        runner,
+		Gate:          sandbox.DefaultPolicyGate(true),
+		Hooks:         hooks,
+	}, nil)
+	if err := RegisterBuiltinTools(reg); err != nil {
+		t.Fatal(err)
+	}
+
+	blocked := reg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "h1",
+		Name:      "read_file",
+		Arguments: json.RawMessage(`{"path":".env"}`),
+	})
+	if !blocked.IsError || !strings.Contains(blocked.Content, "hook_blocked") || !strings.Contains(blocked.Content, "no secrets") {
+		t.Fatalf("expected hook_blocked observation, got: %+v", blocked)
+	}
+
+	firstRead := reg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "s1",
+		Name:      "read_file",
+		Arguments: json.RawMessage(`{"path":"pkg/billing/ledger.go"}`),
+	})
+	if firstRead.IsError || !strings.Contains(firstRead.Content, "Always use integer cents") {
+		t.Fatalf("expected scoped subdirectory AGENTS.md disclosure on first visit, got: %+v", firstRead)
+	}
+
+	secondRead := reg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "s2",
+		Name:      "read_file",
+		Arguments: json.RawMessage(`{"path":"pkg/billing/ledger.go"}`),
+	})
+	if secondRead.IsError || strings.Contains(secondRead.Content, "Always use integer cents") {
+		t.Fatalf("scoped subdirectory AGENTS.md should only be disclosed once, got: %+v", secondRead)
+	}
+
+	skillRes := reg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "sk1",
+		Name:      "load_skill",
+		Arguments: json.RawMessage(`{"name":"db-migrate"}`),
+	})
+	if skillRes.IsError || !strings.Contains(skillRes.Content, "Run dry-run first.") {
+		t.Fatalf("expected load_skill to return full body, got: %+v", skillRes)
 	}
 }

@@ -23,23 +23,27 @@ Most AI coding agents fail in real engineering repositories because they rely on
 
 ---
 
-## Architecture (RFC-001 Enforced DAG)
+## Architecture (RFC-001 / RFC-002 / RFC-003 Enforced DAG)
 
 ```text
-cmd/agentrt         -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness}
-internal/harness    -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops}
-internal/verify     -> internal/{domain, sandbox}
-internal/aci        -> internal/{domain, sandbox}
-internal/gitops     -> internal/{domain, sandbox}
-internal/policy     -> internal/{domain}
-internal/sandbox    -> internal/{domain}
-internal/contexteng -> internal/{domain}
-internal/provider   -> internal/{domain}
-internal/store      -> internal/{domain}
-internal/domain     -> (Go stdlib only)
+cmd/agentrt            -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness, orchestrator, delivery, evals, tui}
+internal/tui           -> internal/{domain, store, orchestrator}
+internal/delivery      -> internal/{domain, sandbox, gitops, verify}
+internal/evals         -> internal/{domain, store, provider, sandbox, verify}
+internal/orchestrator  -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness}
+internal/harness       -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops}
+internal/verify        -> internal/{domain, sandbox}
+internal/aci           -> internal/{domain, sandbox}
+internal/gitops        -> internal/{domain, sandbox}
+internal/policy        -> internal/{domain}
+internal/sandbox       -> internal/{domain}
+internal/contexteng    -> internal/{domain}
+internal/provider      -> internal/{domain}
+internal/store         -> internal/{domain}
+internal/domain        -> (Go stdlib only)
 ```
 
-Read the full architecture specification in [`docs/RFC-001-architecture.md`](docs/RFC-001-architecture.md) and the L0 user-perspective map in [`docs/feature-map.json`](docs/feature-map.json).
+Read the full architecture specifications in [`docs/RFC-001-architecture.md`](docs/RFC-001-architecture.md), [`docs/RFC-002-multiagent.md`](docs/RFC-002-multiagent.md), and [`docs/RFC-003-delivery-evals.md`](docs/RFC-003-delivery-evals.md), plus the L0 user-perspective map in [`docs/feature-map.json`](docs/feature-map.json).
 
 ---
 
@@ -82,14 +86,67 @@ export OPENAI_API_KEY="sk-..."
   --goal "Implement structured JSON logger with zero allocations on disabled levels"
 ```
 
-### 3. Crash-Safe Resume & Run Inspection
+### 3. Parallel Bounded-Context Multi-Agent Orchestration (Phase 2)
+
+```bash
+export ANTHROPIC_API_KEY="sk-ant-..."
+./bin/agentrt orchestrate \
+  --workspace /path/to/git-repo \
+  --concurrency 3 \
+  --provider anthropic \
+  --model claude-sonnet-4-20250514 \
+  --goal "Add cache and metrics packages in parallel, then wire them into HTTP middleware"
+```
+
+How it works:
+1. **Ephemeral Read-Only Explorer** (`RiskReadOnly` tools only) maps repository structure into a compact `CodebaseDigest` without polluting worker contexts.
+2. **Bounded-Context Planner + Ownership Validator** splits the goal into an acyclic DAG of `ContextSlice`s and mechanically proves that concurrently executing slices own strictly disjoint paths.
+3. **Isolated Git Worktrees + `ScopedGate`** execute parallel slices concurrently, blocking any cross-boundary file write at the sandbox tool layer.
+4. **Typed Artifact Bus + Serialized Merge Coordinator** integrate completed slices via `git merge --no-ff` (with automated LLM conflict resolution and post-merge Policy + Test verification) and publish typed commit contracts to downstream waves.
+
+### 4. Crash-Safe Resume, Step Rewind & Run Inspection
 
 ```bash
 ./bin/agentrt inspect --run <run-id> --workspace /path/to/repo
+./bin/agentrt rewind --run <run-id> --list --workspace /path/to/repo
+./bin/agentrt rewind --run <run-id> --step 3 --workspace /path/to/repo
 ./bin/agentrt run --resume <run-id> --workspace /path/to/repo
 ```
 
-### 4. Standalone Policy Gate in CI
+### 4.5 Declarative Steering: `AGENTS.md`, Bounded `MEMORY.md`, `SKILL.md`, and Lifecycle Hooks
+
+- **Hierarchical Briefings**: Root `AGENTS.md` (or `CLAUDE.md`) loads into the byte-stable `L0` prefix; subdirectory `AGENTS.md` files are lazily disclosed once when a tool first enters that directory.
+- **Bounded Auto-Memory**: `.agentrt/MEMORY.md` is capped at 200 lines / 25KB to prevent context rot.
+- **Progressive Skills**: Place playbooks under `.agentrt/skills/<name>/SKILL.md` (with YAML `name`/`description` frontmatter). Only the index loads in `L0`; full bodies load on demand via `load_skill`.
+- **Zero-Exception Lifecycle Hooks**: Configure `.agentrt/hooks.json` (`pre_tool_use`, `post_tool_use`, `stop`); any hook returning **exit code `2`** deterministically blocks execution and feeds `stderr` back to the model.
+- **Model-Tier Routing**: Pass `--fast-model` (Explorer) and `--reviewer-model` (Zero-Bias Reviewer) alongside `--model` (Primary Builder).
+
+### 5. Automated PR Delivery, Canary Verification, Release Fuzzing, Blind Evals & Live TUI (Phase 3)
+
+```bash
+# Vendor-neutral Change Request delivery (generic | gitlab | gitea | github | webhook)
+# + live canary SLO verification + auto-rollback hook
+./bin/agentrt deliver \
+  --workspace . \
+  --forge gitlab \
+  --forge-url https://gitlab.corp.internal \
+  --base main \
+  --canary-url https://canary.corp.internal \
+  --canary-path /health \
+  --rollback-cmd "./scripts/rollback.sh" \
+  --dry-run=true
+
+# Deterministic seeded HTTP Release Fuzzing (catches 5xx crashes with curl reproducers)
+./bin/agentrt fuzz --mode http --url http://127.0.0.1:8080 --routes /health,/api/v1/items --seed 42 --iterations 60
+
+# Blind Sub-Agent Eval Suite (dogfooded on Agent-Runtime itself)
+./bin/agentrt eval --suite docs/eval-suite.json --workspace .
+
+# Zero-Dependency Live ANSI Observability Dashboard
+./bin/agentrt tui --run <run-id> --workspace .
+```
+
+### 6. Standalone Policy Gate in CI
 
 ```bash
 ./bin/agentrt policy check --root .
@@ -101,5 +158,6 @@ export OPENAI_API_KEY="sk-..."
 ## Roadmap
 
 - **Phase 1 (Implemented):** Zero-dependency Go Core Kernel, Dual SSE Streaming Adapters (Anthropic + OpenAI-compatible), Durable Checkpoint/Transcript Store, 4-Layer Progressive Context Engine, Sandboxed ACI Tool Runtime, AST Policy-as-Code Gates, Verification Factory + Playwright CLI Sidecar Contract (`tools/verify-ui`), Zero-Bias Independent Reviewer, GitOps Feature Branch & Atomic Commits, End-to-End Self-Repair & Resume Suite.
-- **Phase 2:** Bounded-Context Multi-Agent Orchestrator (parallel `git worktree` workers partitioned strictly by bounded-context directory ownership, typed Artifact Bus, automated Merge/Rebase Conflict Resolver).
-- **Phase 3:** Full Software Delivery Lifecycle (automated PR creation, Canary/Staging deployment verification, Release Fuzzing, Blind Sub-Agent Evals, and OTel/TUI observability dashboard).
+- **Phase 2 (Implemented):** Bounded-Context Multi-Agent Orchestrator (`internal/orchestrator`), Ephemeral Read-Only Explorer, Disjoint-Ownership DAG Planner & Validator, Hard Sandbox `ScopedGate` Write Isolation, Parallel `git worktree` Wave Scheduler, Typed Artifact Bus (`.agentrt/runs/<id>/bus/artifacts.jsonl`), Serialized Merge Coordinator with LLM Conflict Resolver & Post-Merge Verification, and `agentrt orchestrate` / enhanced `agentrt inspect` CLI.
+- **Phase 3 (Implemented):** Vendor-Neutral Change Request Delivery (`internal/delivery` `ForgeAdapter` supporting `generic`, self-hosted `gitlab`, `gitea`, `github`, and enterprise `webhook`), Canary Post-Deploy HTTP/UI SLO Verification with Automatic Rollback, Corpus-First Seeded Release Fuzzing & Blind Sub-Agent Eval Suite (`internal/evals`), Zero-Dependency Live ANSI Observability TUI (`internal/tui`), and `deliver` / `fuzz` / `eval` / `tui` CLI commands.
+- **Phase 3.5 / v0.4.0 (Implemented):** Deterministic Lifecycle Hooks (`.agentrt/hooks.json` `pre_tool_use`/`post_tool_use`/`stop` with `exit 2` hard-block), Progressive `SKILL.md` L0 Index + `load_skill` tool, Hierarchical `AGENTS.md`/`CLAUDE.md` Lazy Subdirectory Disclosure + 200-line/25KB Bounded `MEMORY.md`, Multi-Tier `ModelProfile` Routing (`--fast-model`, `--reviewer-model`), and Step Snapshot Trajectory Rewind (`agentrt rewind`).
