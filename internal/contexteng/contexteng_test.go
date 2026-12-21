@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 func TestSystemPrefixIsByteStableAndIncludesFeatureMap(t *testing.T) {
@@ -102,11 +102,11 @@ func TestProgressiveSkillsAndRootBriefingAndBoundedMemory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("Run `make check` before completing tasks.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, ".agentrt", "skills", "release-check"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, ".anvil", "skills", "release-check"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	skillDoc := "---\nname: release-check\ndescription: Verify release artifacts and canary probes\n---\n\nHEAVY_PLAYBOOK_BODY_MUST_NOT_BE_IN_L0\n"
-	if err := os.WriteFile(filepath.Join(dir, ".agentrt", "skills", "release-check", "SKILL.md"), []byte(skillDoc), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".anvil", "skills", "release-check", "SKILL.md"), []byte(skillDoc), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -114,7 +114,7 @@ func TestProgressiveSkillsAndRootBriefingAndBoundedMemory(t *testing.T) {
 	for i := 1; i <= 250; i++ {
 		manyLines.WriteString("memory-entry\n")
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".agentrt", "MEMORY.md"), []byte(manyLines.String()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".anvil", "MEMORY.md"), []byte(manyLines.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

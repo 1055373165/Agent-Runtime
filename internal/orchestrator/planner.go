@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/provider"
 )
 
 type plannerJSON struct {

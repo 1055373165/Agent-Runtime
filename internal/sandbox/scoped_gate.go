@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 type ScopedGate struct {
@@ -24,7 +24,7 @@ func NewScopedGate(base PermissionGate, workspaceRoot string, ownedPaths []strin
 }
 
 func (g *ScopedGate) Authorize(ctx context.Context, req ApprovalRequest) error {
-	if req.Risk == domain.RiskWriteWorkspace && len(g.OwnedPaths) > 0 {
+	if req.Risk == domain.RiskWriteWorkspace && req.ToolName != "retain_memory" && len(g.OwnedPaths) > 0 {
 		if err := g.checkWriteOwnership(req.Target); err != nil {
 			return err
 		}

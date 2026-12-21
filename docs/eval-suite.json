@@ -2,7 +2,7 @@
   {
     "id": "EVAL-01",
     "name": "Policy-as-Code Self-Enforcement Gate",
-    "command": "go run ./cmd/agentrt policy check --root .",
+    "command": "go run ./cmd/anvil policy check --root .",
     "expected_substrings": ["POLICY PASS", "0 violations"],
     "rubric": "Repository must pass all static dependency DAG and zero-slop-comment checks with zero violations."
   },
@@ -10,8 +10,8 @@
     "id": "EVAL-02",
     "name": "Zero External Dependencies Guarantee",
     "command": "go list -m all",
-    "expected_substrings": ["github.com/1055373165/Agent-Runtime"],
-    "rubric": "Go module list must contain only the root Agent-Runtime module with zero third-party dependencies."
+    "expected_substrings": ["anvil.dev/anvil"],
+    "rubric": "Go module list must contain only the root Anvil module with zero third-party dependencies."
   },
   {
     "id": "EVAL-03",

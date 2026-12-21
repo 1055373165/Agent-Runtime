@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/memory"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 func TestBuiltinToolsAndDeterministicSchemasAndBatchExecution(t *testing.T) {
@@ -29,8 +30,8 @@ func TestBuiltinToolsAndDeterministicSchemasAndBatchExecution(t *testing.T) {
 	}
 
 	schemas := reg.Schemas()
-	if len(schemas) != 7 {
-		t.Fatalf("expected 7 builtin tools, got %d", len(schemas))
+	if len(schemas) != 9 {
+		t.Fatalf("expected 9 builtin tools, got %d", len(schemas))
 	}
 	for i := 1; i < len(schemas); i++ {
 		if schemas[i-1].Name >= schemas[i].Name {
@@ -104,10 +105,10 @@ func TestHooksLoadSkillAndSubdirectoryScopedDisclosure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "pkg", "billing", "ledger.go"), []byte("package billing\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, ".agentrt", "skills", "db-migrate"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".anvil", "skills", "db-migrate"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".agentrt", "skills", "db-migrate", "SKILL.md"), []byte("---\nname: db-migrate\ndescription: Safe migration steps\n---\nRun dry-run first.\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".anvil", "skills", "db-migrate", "SKILL.md"), []byte("---\nname: db-migrate\ndescription: Safe migration steps\n---\nRun dry-run first.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -120,7 +121,7 @@ func TestHooksLoadSkillAndSubdirectoryScopedDisclosure(t *testing.T) {
 			Name:        "deny-env",
 			Event:       domain.HookPreToolUse,
 			ToolMatcher: "read_file",
-			Command:     `case "$AGENTRT_TOOL_TARGET" in *.env) echo "no secrets" >&2; exit 2;; esac`,
+			Command:     `case "$ANVIL_TOOL_TARGET" in *.env) echo "no secrets" >&2; exit 2;; esac`,
 		},
 	})
 
@@ -168,5 +169,32 @@ func TestHooksLoadSkillAndSubdirectoryScopedDisclosure(t *testing.T) {
 	})
 	if skillRes.IsError || !strings.Contains(skillRes.Content, "Run dry-run first.") {
 		t.Fatalf("expected load_skill to return full body, got: %+v", skillRes)
+	}
+
+	memReg := NewRegistry(ToolContext{
+		WorkspaceRoot: root,
+		Runner:        runner,
+		Gate:          sandbox.NewScopedGate(sandbox.DefaultPolicyGate(true), root, []string{"pkg/billing"}),
+		Memory:        memory.NewLocalBackend(root, nil, ""),
+		MemoryBank:    "billing-bank",
+	}, nil)
+	if err := RegisterBuiltinTools(memReg); err != nil {
+		t.Fatal(err)
+	}
+	retRes := memReg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "m1",
+		Name:      "retain_memory",
+		Arguments: json.RawMessage(`{"network":"world","content":"All invoices use UTC timestamps","scope_paths":["pkg/billing"],"confidence":0.9}`),
+	})
+	if retRes.IsError || !strings.Contains(retRes.Content, "Retained memory") {
+		t.Fatalf("retain_memory failed: %+v", retRes)
+	}
+	recRes := memReg.ExecuteOne(context.Background(), domain.ToolCall{
+		ID:        "m2",
+		Name:      "recall_memory",
+		Arguments: json.RawMessage(`{"query":"UTC invoices","scope_paths":["pkg/billing"]}`),
+	})
+	if recRes.IsError || !strings.Contains(recRes.Content, "UTC timestamps") {
+		t.Fatalf("recall_memory failed: %+v", recRes)
 	}
 }

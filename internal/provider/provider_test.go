@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 func TestAnthropicSSEStreamingWithRetryAndCacheMetrics(t *testing.T) {
@@ -104,5 +105,36 @@ func TestOpenAICompatibleSSEStreaming(t *testing.T) {
 	}
 	if len(resp.Message.ToolCalls) != 1 || resp.Message.ToolCalls[0].ID != "tc_9" {
 		t.Fatalf("unexpected tool calls: %+v", resp.Message.ToolCalls)
+	}
+}
+
+func TestMultimodalImageEncodingForAnthropicAndOpenAI(t *testing.T) {
+	req := Request{
+		Model: "vision-model",
+		Messages: []domain.Message{
+			{
+				Role: domain.RoleUser,
+				Text: "Fix this modal alignment",
+				Images: []domain.ImageAttachment{
+					{MediaType: "image/png", Base64Data: "iVBORw0KGgo="},
+				},
+			},
+		},
+	}
+
+	anthBody, err := buildAnthropicBody(req)
+	if err != nil {
+		t.Fatalf("buildAnthropicBody: %v", err)
+	}
+	if !strings.Contains(string(anthBody), `"type":"image"`) || !strings.Contains(string(anthBody), `"media_type":"image/png"`) {
+		t.Fatalf("expected Anthropic base64 image block, got: %s", string(anthBody))
+	}
+
+	oaiBody, err := buildOpenAIBody(req)
+	if err != nil {
+		t.Fatalf("buildOpenAIBody: %v", err)
+	}
+	if !strings.Contains(string(oaiBody), `"type":"image_url"`) || !strings.Contains(string(oaiBody), `data:image/png;base64,iVBORw0KGgo=`) {
+		t.Fatalf("expected OpenAI image_url block, got: %s", string(oaiBody))
 	}
 }

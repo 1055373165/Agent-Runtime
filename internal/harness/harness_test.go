@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
-	"github.com/1055373165/Agent-Runtime/internal/store"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
+	"anvil.dev/anvil/internal/store"
 )
 
 type scriptedProvider struct {
@@ -44,11 +44,11 @@ func (p *scriptedProvider) Stream(_ context.Context, req provider.Request, _ pro
 func initTempGoGitRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	goMod := "module github.com/1055373165/Agent-Runtime\n\ngo 1.23.3\n"
+	goMod := "module anvil.dev/anvil\n\ngo 1.23.3\n"
 	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte(goMod), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".agentrt/\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".anvil/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(root, "internal", "domain"), 0o755); err != nil {
@@ -64,7 +64,7 @@ func initTempGoGitRepo(t *testing.T) string {
 	}
 	cmds := []string{
 		"git init -b main",
-		"git config user.email test@agent-runtime.local",
+		"git config user.email test@anvil.local",
 		"git config user.name AgentTest",
 		"git add -A && git commit -m 'init'",
 	}
@@ -193,7 +193,7 @@ func TestEndToEndInnerLoopWithPolicySelfRepairAndZeroBiasReview(t *testing.T) {
 	if cp.Phase != domain.PhaseCompleted {
 		t.Fatalf("expected PhaseCompleted, got %s", cp.Phase)
 	}
-	if cp.Branch != "feat/agentrt-e2e-run-1" {
+	if cp.Branch != "feat/anvil-e2e-run-1" {
 		t.Fatalf("unexpected git branch: %s", cp.Branch)
 	}
 	if cp.CumulativeUsage.CacheReadTokens != 350 {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 func TestFactoryProducesPassingAndFailingBundles(t *testing.T) {

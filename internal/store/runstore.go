@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 type RunStore struct {
@@ -27,7 +27,7 @@ func Open(baseDir string, runID string) (*RunStore, error) {
 	if runID == "" {
 		return nil, errors.New("run id is required")
 	}
-	runDir := filepath.Join(baseDir, ".agentrt", "runs", runID)
+	runDir := filepath.Join(baseDir, ".anvil", "runs", runID)
 	for _, sub := range []string{"", "spec", "offload", "artifacts", "checkpoints"} {
 		if err := os.MkdirAll(filepath.Join(runDir, sub), 0o755); err != nil {
 			return nil, fmt.Errorf("create run dir %s: %w", sub, err)

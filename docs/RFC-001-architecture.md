@@ -1,8 +1,8 @@
-# RFC-001: Agent-Runtime Core Architecture (Phase 1 Inner-Loop Foundation)
+# RFC-001: Anvil Core Architecture (Phase 1 Inner-Loop Foundation)
 
 ## 1. Mission & Design Thesis
 
-`Agent-Runtime` is an open-source, production-grade **Autonomous Software Engineering Runtime**. It operationalizes three core engineering philosophies into executable Go infrastructure:
+`Anvil` is an open-source, production-grade **Autonomous Software Engineering Runtime**. It operationalizes three core engineering philosophies into executable Go infrastructure:
 
 1. **Inverted Trust Pyramid (Code > Verification > Prose)**: Every recurring failure mode is converted into deterministic architecture boundaries, AST/Lint policy gates, and machine-verifiable runtime proofs before resorting to prose instructions.
 2. **Progressive Disclosure Context Engineering**: Treat the LLM context window as scarce CPU L1 cache (`L0` stable index & Feature Map → `L1` structured spec & progress summaries → `L2` on-demand file slices), preserving byte-identical prefixes for maximum Prefix KV-Cache reuse.
@@ -13,7 +13,7 @@
 Directory structure encodes architectural context. The following unidirectional import graph is **mechanically enforced** by `internal/policy/archguard.go` on every `make check`:
 
 ```text
-cmd/agentrt         -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness}
+cmd/anvil         -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness}
 internal/harness    -> internal/{domain, store, provider, contexteng, aci, policy, verify, gitops}
 internal/verify     -> internal/{domain, sandbox}
 internal/aci        -> internal/{domain, sandbox}
@@ -50,9 +50,9 @@ Intake (Goal + Multimodal Artifacts)
                           └─> Approved -> Atomic Git Commit -> Mark feature passes=true -> Next feature / PR
 ```
 
-## 5. Durable Persistence Layout (`.agentrt/`)
+## 5. Durable Persistence Layout (`.anvil/`)
 
-All runtime state is externalized from the LLM context window into `.agentrt/runs/<run-id>/`:
+All runtime state is externalized from the LLM context window into `.anvil/runs/<run-id>/`:
 
 - `checkpoint.json`: Atomic rename-persisted state machine snapshot for crash-safe resumption.
 - `transcript.jsonl`: Append-only structured event log (every turn, token/cache usage, tool call, latency, gate result).

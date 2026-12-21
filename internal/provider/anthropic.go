@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 type AnthropicConfig struct {
@@ -163,7 +163,25 @@ func buildAnthropicBody(req Request) ([]byte, error) {
 	for _, m := range req.Messages {
 		switch m.Role {
 		case domain.RoleUser:
-			msgs = append(msgs, anthropicMessage{Role: "user", Content: m.Text})
+			if len(m.Images) == 0 {
+				msgs = append(msgs, anthropicMessage{Role: "user", Content: m.Text})
+			} else {
+				blocks := make([]map[string]any, 0, len(m.Images)+1)
+				for _, img := range m.Images {
+					blocks = append(blocks, map[string]any{
+						"type": "image",
+						"source": map[string]any{
+							"type":       "base64",
+							"media_type": img.MediaType,
+							"data":       img.Base64Data,
+						},
+					})
+				}
+				if m.Text != "" {
+					blocks = append(blocks, map[string]any{"type": "text", "text": m.Text})
+				}
+				msgs = append(msgs, anthropicMessage{Role: "user", Content: blocks})
+			}
 		case domain.RoleAssistant:
 			blocks := make([]map[string]any, 0, 1+len(m.ToolCalls))
 			if m.Text != "" {

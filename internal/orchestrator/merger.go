@@ -10,12 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/gitops"
-	"github.com/1055373165/Agent-Runtime/internal/policy"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
-	"github.com/1055373165/Agent-Runtime/internal/verify"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/gitops"
+	"anvil.dev/anvil/internal/policy"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
+	"anvil.dev/anvil/internal/verify"
 )
 
 type MergeCoordinator struct {

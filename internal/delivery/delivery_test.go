@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 func TestPRManagerDryRunEmitsProofArtifacts(t *testing.T) {
@@ -20,7 +20,7 @@ func TestPRManagerDryRunEmitsProofArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mgr := NewPRManager(root, runner, filepath.Join(root, ".agentrt", "delivery"))
+	mgr := NewPRManager(root, runner, filepath.Join(root, ".anvil", "delivery"))
 
 	spec, err := mgr.BuildSpec(context.Background(), PRInput{
 		BaseBranch: "main",
@@ -55,7 +55,7 @@ func TestPRManagerDryRunEmitsProofArtifacts(t *testing.T) {
 	if _, err := os.Stat(receipt.BodyPath); err != nil {
 		t.Fatalf("expected persisted pr-body.md: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".agentrt", "delivery", "change-request.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, ".anvil", "delivery", "change-request.json")); err != nil {
 		t.Fatalf("expected persisted change-request.json: %v", err)
 	}
 }
@@ -65,7 +65,7 @@ func TestParseRemoteRepoSlugAndAllForgeAdapters(t *testing.T) {
 		"https://gitlab.corp.internal/platform/sub/agent.git": "platform/sub/agent",
 		"git@gitlab.corp.internal:platform/sub/agent.git":     "platform/sub/agent",
 		"ssh://git@gitea.internal:2222/team/runtime.git":      "team/runtime",
-		"https://github.com/1055373165/Agent-Runtime.git":     "1055373165/Agent-Runtime",
+		"https://github.com/org/anvil.git":                    "org/anvil",
 	}
 	for raw, want := range cases {
 		if got := ParseRemoteRepoSlug(raw); got != want {

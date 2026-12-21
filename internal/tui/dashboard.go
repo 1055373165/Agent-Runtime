@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/orchestrator"
-	"github.com/1055373165/Agent-Runtime/internal/store"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/orchestrator"
+	"anvil.dev/anvil/internal/store"
 )
 
 type RenderOptions struct {
@@ -125,7 +125,7 @@ func renderOrchestratorDashboard(workspaceRoot string, st domain.OrchestratorSta
 		b.WriteString("\n")
 	}
 
-	runDir := filepath.Join(workspaceRoot, ".agentrt", "runs", st.RunID)
+	runDir := filepath.Join(workspaceRoot, ".anvil", "runs", st.RunID)
 	if bus, err := orchestrator.OpenArtifactBus(runDir, st.RunID); err == nil {
 		envs := bus.All()
 		if len(envs) > 0 {
@@ -179,7 +179,7 @@ func renderSingleRunDashboard(workspaceRoot string, cp domain.Checkpoint, ledger
 		}
 	}
 
-	transcriptPath := filepath.Join(workspaceRoot, ".agentrt", "runs", cp.RunID, "transcript.jsonl")
+	transcriptPath := filepath.Join(workspaceRoot, ".anvil", "runs", cp.RunID, "transcript.jsonl")
 	writeTranscriptTail(&b, transcriptPath, opts.MaxEvents, opts.Color)
 	if cp.LastError != "" {
 		fmt.Fprintf(&b, "\n%s %s\n", style("LAST ERROR:", "1;31", opts.Color), cp.LastError)
@@ -190,7 +190,7 @@ func renderSingleRunDashboard(workspaceRoot string, cp domain.Checkpoint, ledger
 func writeHeader(b *strings.Builder, runID string, mode string, phase domain.RunPhase, branch string, updated time.Time, color bool) {
 	line := strings.Repeat("=", 76)
 	fmt.Fprintf(b, "%s\n", style(line, "36", color))
-	fmt.Fprintf(b, "  AGENT-RUNTIME OBSERVABILITY TUI  |  %s\n", style(mode, "1;37", color))
+	fmt.Fprintf(b, "  ANVIL OBSERVABILITY TUI  |  %s\n", style(mode, "1;37", color))
 	fmt.Fprintf(b, "%s\n", style(line, "36", color))
 	fmt.Fprintf(b, "RUN: %-22s  PHASE: %-12s  BRANCH: %s\n", runID, string(phase), emptyFallback(branch, "-"))
 	if !updated.IsZero() {

@@ -1,21 +1,21 @@
 {
   "version": "1.0",
-  "project": "Agent-Runtime",
+  "project": "Anvil",
   "description": "User-perspective Feature Map serving as L0 shared vocabulary for humans and coding agents.",
   "features": [
     {
       "id": "cli-policy-check",
       "name": "Policy-as-Code Static Architecture & Comment Gate",
-      "entry": "agentrt policy check --root <repo>",
+      "entry": "anvil policy check --root <repo>",
       "owner_packages": ["internal/policy"],
       "observable_success": "Exits 0 with JSON/human summary when DAG boundaries and comment lint rules hold; exits non-zero with root-cause remediation hints on violation."
     },
     {
       "id": "cli-run-inner-loop",
       "name": "Single-Context Autonomous Inner Loop",
-      "entry": "agentrt run --goal <goal> [--provider anthropic|openai] [--resume <run-id>]",
+      "entry": "anvil run --goal <goal> [--provider anthropic|openai] [--resume <run-id>]",
       "owner_packages": ["internal/harness", "internal/store", "internal/provider", "internal/contexteng", "internal/aci", "internal/verify"],
-      "observable_success": "Creates durable run state under .agentrt/runs/<id>, generates spec & features.json, implements features with sandboxed tools, passes policy + verification gates + zero-bias review, and commits atomically."
+      "observable_success": "Creates durable run state under .anvil/runs/<id>, generates spec & features.json, implements features with sandboxed tools, passes policy + verification gates + zero-bias review, and commits atomically."
     },
     {
       "id": "dual-sse-provider",
@@ -41,37 +41,44 @@
     {
       "id": "cli-orchestrate-multiagent",
       "name": "Bounded-Context Parallel Multi-Agent Orchestrator",
-      "entry": "agentrt orchestrate --goal <goal> [--concurrency 3]",
+      "entry": "anvil orchestrate --goal <goal> [--concurrency 3]",
       "owner_packages": ["internal/orchestrator", "internal/gitops", "internal/sandbox"],
       "observable_success": "Plans an acyclic DAG of disjoint-ownership context slices, executes parallel workers in isolated git worktrees with ScopedGate write enforcement, exchanges typed artifacts via the Artifact Bus, merges with conflict resolution, and verifies the integrated tree."
     },
     {
       "id": "cli-delivery-canary",
       "name": "Automated PR Delivery & Canary Post-Deploy Verification",
-      "entry": "agentrt deliver [--base main] [--canary-url <url>] [--rollback-cmd <cmd>] [--dry-run]",
+      "entry": "anvil deliver [--base main] [--canary-url <url>] [--rollback-cmd <cmd>] [--dry-run]",
       "owner_packages": ["internal/delivery", "internal/gitops", "internal/verify"],
       "observable_success": "Generates evidence-backed PR receipts, verifies live canary HTTP SLOs across consecutive rounds, and triggers deterministic rollback if any probe fails."
     },
     {
       "id": "cli-release-fuzz-and-blind-eval",
       "name": "Deterministic Release Fuzzing & Blind Sub-Agent Eval Suite",
-      "entry": "agentrt fuzz / agentrt eval",
+      "entry": "anvil fuzz / anvil eval",
       "owner_packages": ["internal/evals"],
       "observable_success": "Executes reproducible seeded HTTP/Go release fuzzing catching 5xx crashes with reproducers, and scores observable behaviors via an isolated blind evaluator."
     },
     {
       "id": "cli-observability-tui",
       "name": "Zero-Dependency Live ANSI Observability Dashboard",
-      "entry": "agentrt tui --run <run-id> [--once]",
+      "entry": "anvil tui --run <run-id> [--once]",
       "owner_packages": ["internal/tui"],
       "observable_success": "Displays live run phase, Prefix KV-Cache hit rate, feature/slice ownership progress matrix, and Typed Artifact Bus stream."
     },
     {
       "id": "steering-hooks-skills-rewind",
       "name": "Deterministic Lifecycle Hooks, Progressive Skills, Scoped Instructions & Rewind",
-      "entry": ".agentrt/hooks.json + SKILL.md + AGENTS.md + agentrt rewind --run <id> --step <N>",
+      "entry": ".anvil/hooks.json + SKILL.md + AGENTS.md + anvil rewind --run <id> --step <N>",
       "owner_packages": ["internal/sandbox", "internal/contexteng", "internal/aci", "internal/store"],
       "observable_success": "Enforces zero-exception pre/post/stop hooks with exit-2 blocking, discloses SKILL.md metadata in L0 and full body via load_skill, loads root/subdirectory AGENTS.md and bounded MEMORY.md, routes Explorer/Reviewer models via ModelProfile, and rewinds checkpoints to any prior step."
+    },
+    {
+      "id": "cognitive-closed-loop-memory",
+      "name": "Pluggable Retain/Recall/Reflect Cognitive Memory Engine",
+      "entry": "anvil memory <retain|recall|reflect|list|prune> + retain_memory / recall_memory ACI tools",
+      "owner_packages": ["internal/memory", "internal/aci", "internal/harness", "internal/orchestrator"],
+      "observable_success": "Separates world/experience/observation/mental_model memories, ranks cross-run recalls via RRF multi-signal fusion, distills post-run failure lessons into bounded .anvil/MEMORY.md, and optionally connects to external Hindsight servers over stdlib HTTP."
     }
   ]
 }

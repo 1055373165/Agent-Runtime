@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/gitops"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/gitops"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 type PRInput struct {
@@ -38,7 +38,7 @@ type PRManager struct {
 
 func NewPRManager(workspaceRoot string, runner *sandbox.Runner, artifactsDir string) *PRManager {
 	if artifactsDir == "" {
-		artifactsDir = filepath.Join(workspaceRoot, ".agentrt", "delivery")
+		artifactsDir = filepath.Join(workspaceRoot, ".anvil", "delivery")
 	}
 	return &PRManager{
 		WorkspaceRoot: workspaceRoot,

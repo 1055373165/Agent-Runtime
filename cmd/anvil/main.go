@@ -13,15 +13,32 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/harness"
-	"github.com/1055373165/Agent-Runtime/internal/orchestrator"
-	"github.com/1055373165/Agent-Runtime/internal/policy"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/store"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/gitops"
+	"anvil.dev/anvil/internal/harness"
+	"anvil.dev/anvil/internal/orchestrator"
+	"anvil.dev/anvil/internal/policy"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
+	"anvil.dev/anvil/internal/store"
+	"anvil.dev/anvil/internal/verify"
 )
 
-const runtimeVersion = "0.4.0"
+const runtimeVersion = "0.6.0"
+
+type stringSliceFlag []string
+
+func (s *stringSliceFlag) String() string {
+	return strings.Join(*s, "; ")
+}
+
+func (s *stringSliceFlag) Set(val string) error {
+	trimmed := strings.TrimSpace(val)
+	if trimmed != "" {
+		*s = append(*s, trimmed)
+	}
+	return nil
+}
 
 type attachmentFlags []domain.Attachment
 
@@ -65,10 +82,12 @@ func main() {
 		err = runTUICommand(os.Args[2:])
 	case "rewind":
 		err = runRewindCommand(os.Args[2:])
+	case "memory":
+		err = runMemoryCommand(os.Args[2:])
 	case "inspect":
 		err = runInspectCommand(os.Args[2:])
 	case "version", "-v", "--version":
-		fmt.Printf("agentrt %s\n", runtimeVersion)
+		fmt.Printf("anvil %s\n", runtimeVersion)
 		return
 	case "help", "-h", "--help":
 		printUsage()
@@ -86,24 +105,25 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Println("Agent-Runtime (agentrt) — Production Autonomous Software Engineering Runtime")
+	fmt.Println("Anvil (anvil) — Production Autonomous Software Engineering Runtime")
 	fmt.Println("")
 	fmt.Println("Usage:")
-	fmt.Println("  agentrt policy check --root <dir> [--json]")
-	fmt.Println("  agentrt run --goal <text> [--workspace .] [--provider anthropic|openai] [--model <id>] [--resume <run-id>]")
-	fmt.Println("  agentrt orchestrate --goal <text> [--workspace .] [--concurrency 3] [--provider anthropic|openai] [--model <id>]")
-	fmt.Println("  agentrt deliver [--workspace .] [--base main] [--canary-url <url>] [--rollback-cmd <cmd>] [--dry-run=true]")
-	fmt.Println("  agentrt fuzz [--mode http|go] [--url <url>] [--seed 42] [--iterations 40]")
-	fmt.Println("  agentrt eval [--suite docs/eval-suite.json] [--workspace .] [--provider anthropic|openai]")
-	fmt.Println("  agentrt tui --run <run-id> [--workspace .] [--once]")
-	fmt.Println("  agentrt rewind --run <run-id> [--step <N> | --list] [--workspace .]")
-	fmt.Println("  agentrt inspect --run <run-id> [--workspace .]")
-	fmt.Println("  agentrt version")
+	fmt.Println("  anvil policy check --root <dir> [--json]")
+	fmt.Println("  anvil run --goal <text> [--workspace .] [--provider anthropic|openai] [--model <id>] [--resume <run-id>]")
+	fmt.Println("  anvil orchestrate --goal <text> [--workspace .] [--concurrency 3] [--provider anthropic|openai] [--model <id>]")
+	fmt.Println("  anvil deliver [--workspace .] [--base main] [--canary-url <url>] [--rollback-cmd <cmd>] [--dry-run=true]")
+	fmt.Println("  anvil fuzz [--mode http|go] [--url <url>] [--seed 42] [--iterations 40]")
+	fmt.Println("  anvil eval [--suite docs/eval-suite.json] [--workspace .] [--provider anthropic|openai]")
+	fmt.Println("  anvil tui --run <run-id> [--workspace .] [--once]")
+	fmt.Println("  anvil rewind --run <run-id> [--step <N> | --list] [--workspace .]")
+	fmt.Println("  anvil memory <retain|recall|reflect|list|prune> [--backend local|hindsight] [--workspace .]")
+	fmt.Println("  anvil inspect --run <run-id> [--workspace .]")
+	fmt.Println("  anvil version")
 }
 
 func runPolicyCommand(args []string) error {
 	if len(args) == 0 || args[0] != "check" {
-		return errors.New("usage: agentrt policy check --root <dir> [--json]")
+		return errors.New("usage: anvil policy check --root <dir> [--json]")
 	}
 
 	fs := flag.NewFlagSet("policy check", flag.ContinueOnError)
@@ -161,8 +181,21 @@ func runAgentCommand(args []string) error {
 	noPolicy := fs.Bool("no-policy", false, "disable Policy-as-Code gate")
 	noGit := fs.Bool("no-git", false, "disable GitOps feature branch and atomic commits")
 	noReview := fs.Bool("no-review", false, "disable Zero-Bias Independent Code Review")
+	branch := fs.String("branch", "", "target existing or new feature branch name")
+	remoteName := fs.String("remote", "origin", "git remote name for fetch, push, and merge-into")
+	useWorktree := fs.Bool("worktree", false, "execute inside an isolated git worktree without modifying main checkout")
+	keepWorktree := fs.Bool("keep-worktree", false, "retain isolated worktree after completion")
+	pushBranch := fs.Bool("push", false, "push feature branch to remote after passing all gates")
+	mergeInto := fs.String("merge-into", "", "optional target integration branch to merge and push after feature branch succeeds (e.g. feature/dev)")
+	memBackendKind := fs.String("memory-backend", "local", "cognitive memory backend: local | hindsight")
+	memURL := fs.String("memory-url", "", "Hindsight API base URL when memory-backend=hindsight")
+	memBank := fs.String("memory-bank", "", "memory bank ID (defaults to workspace name)")
+	memTokenEnv := fs.String("memory-token-env", "", "env var holding Hindsight API key")
+	autoReflect := fs.Bool("auto-reflect", true, "automatically synthesize failure lessons into MEMORY.md after run")
 	var attachments attachmentFlags
 	fs.Var(&attachments, "attach", "multimodal context attachment formatted as kind:location (repeatable)")
+	var verifyCmds stringSliceFlag
+	fs.Var(&verifyCmds, "verify-cmd", "custom shell verification command for non-Go or frontend repos (repeatable)")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -181,15 +214,75 @@ func runAgentCommand(args []string) error {
 		return err
 	}
 
+	models := domain.ModelProfile{
+		Primary:  resolvedModel,
+		Fast:     *fastModel,
+		Reviewer: *reviewerModel,
+	}
+	memBackend, err := buildMemoryBackend(*memBackendKind, absWorkspace, *memURL, *memTokenEnv, client, models.FastModel())
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	id := *runID
+	if id == "" {
+		if *resumeID != "" {
+			id = *resumeID
+		} else {
+			id = time.Now().UTC().Format("20060102-150405")
+		}
+	}
+
+	execWorkspace := absWorkspace
+	var rootGitMgr *gitops.Manager
+	var relWorktree string
+
+	if *useWorktree && !*noGit {
+		rootRunner, rErr := sandbox.NewRunner(absWorkspace)
+		if rErr != nil {
+			return rErr
+		}
+		rootGitMgr = gitops.NewManager(rootRunner)
+		if !rootGitMgr.IsRepo(ctx) {
+			return errors.New("--worktree requires a git repository")
+		}
+		targetBranch := strings.TrimSpace(*branch)
+		if targetBranch == "" {
+			targetBranch = "feat/anvil-" + id
+		}
+		relWorktree = filepath.Join(".anvil", "worktrees", id)
+		wtPath, wtErr := rootGitMgr.CreateWorktreeForBranch(ctx, *remoteName, targetBranch, relWorktree)
+		if wtErr != nil {
+			return wtErr
+		}
+		execWorkspace = wtPath
+		fmt.Fprintf(os.Stderr, "[anvil:worktree] isolated worktree ready at %s (branch=%s)\n", wtPath, targetBranch)
+		if !*keepWorktree {
+			defer func() {
+				_ = rootGitMgr.RemoveWorktree(context.Background(), relWorktree)
+			}()
+		}
+	}
+
+	var customChecks []verify.CheckSpec
+	if len(verifyCmds) > 0 {
+		customChecks = verify.ParseCheckCommands(verifyCmds)
+	}
+
 	cfg := harness.Config{
-		WorkspaceRoot: absWorkspace,
+		WorkspaceRoot: execWorkspace,
 		Model:         resolvedModel,
-		Models: domain.ModelProfile{
-			Primary:  resolvedModel,
-			Fast:     *fastModel,
-			Reviewer: *reviewerModel,
-		},
-		Provider: client,
+		Models:        models,
+		Provider:      client,
+		Memory:        memBackend,
+		MemoryBank:    resolveBankID(*memBank, absWorkspace),
+		AutoReflect:   *autoReflect,
+		VerifyChecks:  customChecks,
+		TargetBranch:  strings.TrimSpace(*branch),
+		RemoteName:    *remoteName,
 		DisablePolicy: *noPolicy,
 		DisableGitOps: *noGit,
 		DisableReview: *noReview,
@@ -205,7 +298,7 @@ func runAgentCommand(args []string) error {
 			}
 		},
 		OnEvent: func(kind string, detail string) {
-			fmt.Fprintf(os.Stderr, "\n[agentrt:%s] %s\n", kind, detail)
+			fmt.Fprintf(os.Stderr, "\n[anvil:%s] %s\n", kind, detail)
 		},
 	}
 
@@ -219,22 +312,57 @@ func runAgentCommand(args []string) error {
 		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	var cp domain.Checkpoint
 	if *resumeID != "" {
 		cp, err = engine.Resume(ctx, *resumeID)
 	} else {
-		id := *runID
-		if id == "" {
-			id = time.Now().UTC().Format("20060102-150405")
-		}
 		cp, err = engine.Run(ctx, id, domain.GoalInput{
 			Goal:        *goalText,
-			Workspace:   absWorkspace,
+			Workspace:   execWorkspace,
 			Attachments: attachments,
 		})
+	}
+
+	if err == nil && cp.Phase == domain.PhaseCompleted && !*noGit && (*pushBranch || strings.TrimSpace(*mergeInto) != "") {
+		execRunner, rErr := sandbox.NewRunner(execWorkspace)
+		if rErr != nil {
+			return rErr
+		}
+		execGitMgr := gitops.NewManager(execRunner)
+		pushTarget := strings.TrimSpace(cp.Branch)
+		if pushTarget == "" {
+			pushTarget = strings.TrimSpace(*branch)
+		}
+		if pushErr := execGitMgr.PushHeadToBranch(ctx, *remoteName, pushTarget); pushErr != nil {
+			return pushErr
+		}
+		fmt.Fprintf(os.Stderr, "\n[anvil:git_push] pushed %s to %s\n", pushTarget, *remoteName)
+
+		if strings.TrimSpace(*mergeInto) != "" {
+			headSHA, shaErr := execGitMgr.HeadSHA(ctx)
+			if shaErr != nil {
+				return shaErr
+			}
+			mgrForMerge := rootGitMgr
+			if mgrForMerge == nil {
+				rootRunner, rrErr := sandbox.NewRunner(absWorkspace)
+				if rrErr != nil {
+					return rrErr
+				}
+				mgrForMerge = gitops.NewManager(rootRunner)
+			}
+			mergeSHA, mErr := mgrForMerge.MergeAndPushIntoBranch(
+				ctx,
+				*remoteName,
+				headSHA,
+				strings.TrimSpace(*mergeInto),
+				fmt.Sprintf("merge: integrate %s into %s", pushTarget, strings.TrimSpace(*mergeInto)),
+			)
+			if mErr != nil {
+				return mErr
+			}
+			fmt.Fprintf(os.Stderr, "[anvil:git_merge] merged %s into %s and pushed (%s)\n", pushTarget, strings.TrimSpace(*mergeInto), mergeSHA)
+		}
 	}
 
 	fmt.Fprintf(os.Stderr, "\nRun %s finished: phase=%s steps=%d tokens_in=%d tokens_out=%d cache_read=%d\n",
@@ -266,6 +394,11 @@ func runOrchestrateCommand(args []string) error {
 	maxTokens := fs.Int("max-tokens", 400000, "maximum token budget per context slice")
 	noPolicy := fs.Bool("no-policy", false, "disable Policy-as-Code gate")
 	noReview := fs.Bool("no-review", false, "disable Zero-Bias Independent Code Review")
+	memBackendKind := fs.String("memory-backend", "local", "cognitive memory backend: local | hindsight")
+	memURL := fs.String("memory-url", "", "Hindsight API base URL when memory-backend=hindsight")
+	memBank := fs.String("memory-bank", "", "memory bank ID (defaults to workspace name)")
+	memTokenEnv := fs.String("memory-token-env", "", "env var holding Hindsight API key")
+	autoReflect := fs.Bool("auto-reflect", true, "automatically synthesize lessons into MEMORY.md after orchestration")
 	var attachments attachmentFlags
 	fs.Var(&attachments, "attach", "multimodal context attachment formatted as kind:location (repeatable)")
 
@@ -286,15 +419,24 @@ func runOrchestrateCommand(args []string) error {
 		return err
 	}
 
+	models := domain.ModelProfile{
+		Primary:  resolvedModel,
+		Fast:     *fastModel,
+		Reviewer: *reviewerModel,
+	}
+	memBackend, err := buildMemoryBackend(*memBackendKind, absWorkspace, *memURL, *memTokenEnv, client, models.FastModel())
+	if err != nil {
+		return err
+	}
+
 	orch, err := orchestrator.New(orchestrator.Config{
-		WorkspaceRoot: absWorkspace,
-		Model:         resolvedModel,
-		Models: domain.ModelProfile{
-			Primary:  resolvedModel,
-			Fast:     *fastModel,
-			Reviewer: *reviewerModel,
-		},
-		Provider: client,
+		WorkspaceRoot:  absWorkspace,
+		Model:          resolvedModel,
+		Models:         models,
+		Provider:       client,
+		Memory:         memBackend,
+		MemoryBank:     resolveBankID(*memBank, absWorkspace),
+		AutoReflect:    *autoReflect,
 		MaxConcurrency: *concurrency,
 		EnableExplorer: !*noExplorer,
 		KeepWorktrees:  *keepWorktrees,
@@ -307,7 +449,7 @@ func runOrchestrateCommand(args []string) error {
 			DoomLoopThreshold: 3,
 		},
 		OnEvent: func(kind string, detail string) {
-			fmt.Fprintf(os.Stderr, "[agentrt:%s] %s\n", kind, detail)
+			fmt.Fprintf(os.Stderr, "[anvil:%s] %s\n", kind, detail)
 		},
 	})
 	if err != nil {

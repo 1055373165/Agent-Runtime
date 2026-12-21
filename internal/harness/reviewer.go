@@ -7,8 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
+	"anvil.dev/anvil/internal/contexteng"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/provider"
 )
 
 type ReviewInput struct {
@@ -47,6 +48,7 @@ func RunZeroBiasReview(
 	fmt.Fprintf(&userPrompt, "## Verification Bundle\n%s\n\n", string(verifyJSON))
 	fmt.Fprintf(&userPrompt, "## Code Diff\n%s\n", input.Diff)
 
+	images := contexteng.LoadImageAttachments(input.Goal.Attachments)
 	resp, err := client.Stream(ctx, provider.Request{
 		Model:        model,
 		SystemPrompt: reviewerSystem,
@@ -54,6 +56,7 @@ func RunZeroBiasReview(
 			{
 				Role:      domain.RoleUser,
 				Text:      userPrompt.String(),
+				Images:    images,
 				Timestamp: time.Now().UTC(),
 			},
 		},

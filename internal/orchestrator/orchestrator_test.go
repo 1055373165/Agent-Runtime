@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 type multiSliceMockProvider struct {
@@ -205,7 +205,7 @@ func (m *multiSliceMockProvider) Stream(_ context.Context, req provider.Request,
 						{
 							ID:        "s3_c",
 							Name:      "write_file",
-							Arguments: json.RawMessage(`{"path":"internal/domain/combined/combined.go","content":"package combined\n\nimport (\n\t\"github.com/1055373165/Agent-Runtime/internal/domain/alpha\"\n\t\"github.com/1055373165/Agent-Runtime/internal/domain/beta\"\n)\n\nfunc Total() int {\n\treturn alpha.Value() + beta.Value()\n}\n"}`),
+							Arguments: json.RawMessage(`{"path":"internal/domain/combined/combined.go","content":"package combined\n\nimport (\n\t\"anvil.dev/anvil/internal/domain/alpha\"\n\t\"anvil.dev/anvil/internal/domain/beta\"\n)\n\nfunc Total() int {\n\treturn alpha.Value() + beta.Value()\n}\n"}`),
 						},
 						{
 							ID:        "s3_t",
@@ -240,10 +240,10 @@ func detectSliceID(prompt string) string {
 func initTempOrchestratorRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module github.com/1055373165/Agent-Runtime\n\ngo 1.23.3\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module anvil.dev/anvil\n\ngo 1.23.3\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".agentrt/\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".anvil/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(root, "internal", "domain"), 0o755); err != nil {
@@ -259,7 +259,7 @@ func initTempOrchestratorRepo(t *testing.T) string {
 	}
 	for _, cmd := range []string{
 		"git init -b main",
-		"git config user.email test@agent-runtime.local",
+		"git config user.email test@anvil.local",
 		"git config user.name AgentTest",
 		"git add -A && git commit -m 'init'",
 	} {

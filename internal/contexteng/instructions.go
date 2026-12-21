@@ -34,7 +34,7 @@ func ReadRootBriefing(workspaceRoot string) (string, string) {
 
 func ReadBoundedMemory(workspaceRoot string) string {
 	candidates := []string{
-		filepath.Join(workspaceRoot, ".agentrt", "MEMORY.md"),
+		filepath.Join(workspaceRoot, ".anvil", "MEMORY.md"),
 		filepath.Join(workspaceRoot, "MEMORY.md"),
 	}
 	for _, path := range candidates {

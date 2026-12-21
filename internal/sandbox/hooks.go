@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 const HookHardBlockExitCode = 2
@@ -39,7 +39,7 @@ func NewHookRunner(runner *Runner, rules []domain.HookRule) *HookRunner {
 }
 
 func LoadHookRunner(runner *Runner, workspaceRoot string) (*HookRunner, error) {
-	path := filepath.Join(workspaceRoot, ".agentrt", "hooks.json")
+	path := filepath.Join(workspaceRoot, ".anvil", "hooks.json")
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return NewHookRunner(runner, nil), nil
@@ -81,11 +81,11 @@ func (h *HookRunner) Fire(ctx context.Context, in HookInput) ([]domain.HookResul
 		}
 
 		env := []string{
-			"AGENTRT_HOOK_EVENT=" + string(in.Event),
-			"AGENTRT_TOOL_NAME=" + in.ToolName,
-			"AGENTRT_TOOL_TARGET=" + in.Target,
-			"AGENTRT_TOOL_ARGS=" + in.ArgsJSON,
-			"AGENTRT_TOOL_IS_ERROR=" + strconv.FormatBool(in.IsError),
+			"ANVIL_HOOK_EVENT=" + string(in.Event),
+			"ANVIL_TOOL_NAME=" + in.ToolName,
+			"ANVIL_TOOL_TARGET=" + in.Target,
+			"ANVIL_TOOL_ARGS=" + in.ArgsJSON,
+			"ANVIL_TOOL_IS_ERROR=" + strconv.FormatBool(in.IsError),
 		}
 
 		execRes, err := h.runner.RunCommand(ctx, ExecRequest{

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/orchestrator"
-	"github.com/1055373165/Agent-Runtime/internal/store"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/orchestrator"
+	"anvil.dev/anvil/internal/store"
 )
 
 func TestRenderSnapshotSingleRunAndOrchestratorDashboard(t *testing.T) {
@@ -23,7 +23,7 @@ func TestRenderSnapshotSingleRunAndOrchestratorDashboard(t *testing.T) {
 	if err := rs.SaveCheckpoint(domain.Checkpoint{
 		RunID:           "single-1",
 		Phase:           domain.PhaseDeveloping,
-		Branch:          "feat/agentrt-single-1",
+		Branch:          "feat/anvil-single-1",
 		Step:            4,
 		ActiveFeatureID: "F1",
 		CumulativeUsage: domain.TokenUsage{
@@ -53,7 +53,7 @@ func TestRenderSnapshotSingleRunAndOrchestratorDashboard(t *testing.T) {
 		t.Fatalf("unexpected single dashboard output:\n%s", singleFrame)
 	}
 
-	orchDir := filepath.Join(root, ".agentrt", "runs", "orch-1")
+	orchDir := filepath.Join(root, ".anvil", "runs", "orch-1")
 	if err := os.MkdirAll(orchDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestRenderSnapshotSingleRunAndOrchestratorDashboard(t *testing.T) {
 
 	st := domain.OrchestratorState{
 		RunID:             "orch-1",
-		IntegrationBranch: "feat/agentrt-orch-orch-1",
+		IntegrationBranch: "feat/anvil-orch-orch-1",
 		Phase:             domain.PhaseCompleted,
 		UpdatedAt:         time.Now().UTC(),
 		CumulativeUsage:   domain.TokenUsage{InputTokens: 500, OutputTokens: 200, CacheReadTokens: 1500},

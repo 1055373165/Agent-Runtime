@@ -78,13 +78,20 @@ type ToolResult struct {
 	DurationMS int64  `json:"duration_ms"`
 }
 
+type ImageAttachment struct {
+	MediaType  string `json:"media_type"`
+	Base64Data string `json:"base64_data"`
+	SourcePath string `json:"source_path,omitempty"`
+}
+
 type Message struct {
-	Role        Role         `json:"role"`
-	Text        string       `json:"text,omitempty"`
-	ToolCalls   []ToolCall   `json:"tool_calls,omitempty"`
-	ToolResults []ToolResult `json:"tool_results,omitempty"`
-	Compacted   bool         `json:"compacted,omitempty"`
-	Timestamp   time.Time    `json:"timestamp"`
+	Role        Role              `json:"role"`
+	Text        string            `json:"text,omitempty"`
+	Images      []ImageAttachment `json:"images,omitempty"`
+	ToolCalls   []ToolCall        `json:"tool_calls,omitempty"`
+	ToolResults []ToolResult      `json:"tool_results,omitempty"`
+	Compacted   bool              `json:"compacted,omitempty"`
+	Timestamp   time.Time         `json:"timestamp"`
 }
 
 type TokenUsage struct {

@@ -7,7 +7,7 @@ Language-agnostic Playwright sidecar invoked by `internal/verify` (`Factory.UIVe
 ```bash
 node tools/verify-ui/verify-ui.mjs \
   --url http://127.0.0.1:3000 \
-  --out-dir .agentrt/runs/<run-id>/artifacts
+  --out-dir .anvil/runs/<run-id>/artifacts
 ```
 
 Outputs a single JSON object on `stdout` conforming to `domain.VerificationCheck`:

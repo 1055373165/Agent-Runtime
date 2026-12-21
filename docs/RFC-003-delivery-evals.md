@@ -13,7 +13,7 @@ Close the loop from merged feature branch to production confidence under the **I
 ## 2. Updated Unidirectional Package Dependency DAG
 
 ```text
-cmd/agentrt            -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness, orchestrator, delivery, evals, tui}
+cmd/anvil            -> internal/{domain, store, provider, contexteng, sandbox, aci, policy, verify, gitops, harness, orchestrator, delivery, evals, tui}
 internal/tui           -> internal/{domain, store, orchestrator}
 internal/delivery      -> internal/{domain, sandbox, gitops, verify}
 internal/evals         -> internal/{domain, store, provider, sandbox, verify}

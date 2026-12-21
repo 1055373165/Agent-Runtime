@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/store"
+	"anvil.dev/anvil/internal/contexteng"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/store"
 )
 
 type initializerOutput struct {
@@ -42,10 +43,11 @@ func RunInitializer(
 		}
 	}
 
+	images := contexteng.LoadImageAttachments(goal.Attachments)
 	resp, err := client.Stream(ctx, provider.Request{
 		Model:         model,
 		SystemPrompt:  systemPrefix,
-		Messages:      []domain.Message{{Role: domain.RoleUser, Text: prompt.String(), Timestamp: time.Now().UTC()}},
+		Messages:      []domain.Message{{Role: domain.RoleUser, Text: prompt.String(), Images: images, Timestamp: time.Now().UTC()}},
 		MaxTokens:     4096,
 		EnableCaching: true,
 	}, streamHandler)

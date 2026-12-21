@@ -1,3 +1,3 @@
-module github.com/1055373165/Agent-Runtime
+module anvil.dev/anvil
 
 go 1.23.3

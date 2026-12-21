@@ -60,7 +60,7 @@ func TestSelfRepositoryPassesPolicyEngine(t *testing.T) {
 		t.Fatalf("self policy check error: %v", err)
 	}
 	if !report.Passed {
-		t.Fatalf("Agent-Runtime violated its own policy gates: %+v", report.Violations)
+		t.Fatalf("Anvil violated its own policy gates: %+v", report.Violations)
 	}
 }
 

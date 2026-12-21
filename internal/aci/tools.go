@@ -15,8 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/memory"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 func RegisterBuiltinTools(r *Registry) error {
@@ -28,6 +29,8 @@ func RegisterBuiltinTools(r *Registry) error {
 		grepSearchTool{},
 		runShellTool{},
 		loadSkillTool{},
+		retainMemoryTool{},
+		recallMemoryTool{},
 	}
 	for _, t := range builtins {
 		if err := r.Register(t); err != nil {
@@ -464,7 +467,7 @@ func (runShellTool) Execute(ctx context.Context, tctx ToolContext, args json.Raw
 
 func shouldSkipWalkDir(name string) bool {
 	switch name {
-	case ".git", ".agentrt", "bin", "vendor", "node_modules", ".DS_Store":
+	case ".git", ".anvil", "bin", "vendor", "node_modules", ".DS_Store":
 		return true
 	default:
 		return false
@@ -495,7 +498,7 @@ func (loadSkillTool) Execute(_ context.Context, tctx ToolContext, args json.RawM
 	}
 
 	candidates := []string{
-		filepath.Join(".agentrt", "skills"),
+		filepath.Join(".anvil", "skills"),
 		filepath.Join(".agents", "skills"),
 	}
 	for _, base := range candidates {
@@ -522,7 +525,7 @@ func (loadSkillTool) Execute(_ context.Context, tctx ToolContext, args json.RawM
 			}
 		}
 	}
-	return "", fmt.Errorf("skill %q not found under .agentrt/skills or .agents/skills", target)
+	return "", fmt.Errorf("skill %q not found under .anvil/skills or .agents/skills", target)
 }
 
 func extractFrontmatterName(content string) string {
@@ -542,4 +545,97 @@ func extractFrontmatterName(content string) string {
 		}
 	}
 	return ""
+}
+
+type retainMemoryTool struct{}
+
+func (retainMemoryTool) Schema() domain.ToolSchema {
+	return domain.ToolSchema{
+		Name:        "retain_memory",
+		Description: "Retain a durable cross-run lesson, repository convention, or failure insight into cognitive memory (networks: world, experience, observation, mental_model).",
+		Risk:        domain.RiskWriteWorkspace,
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"network":{"type":"string","enum":["world","experience","observation","mental_model"]},"content":{"type":"string"},"scope_paths":{"type":"array","items":{"type":"string"}},"entities":{"type":"array","items":{"type":"string"}},"confidence":{"type":"number"}},"required":["content"]}`),
+	}
+}
+
+func (retainMemoryTool) Execute(ctx context.Context, tctx ToolContext, args json.RawMessage) (string, error) {
+	if tctx.Memory == nil {
+		return "", errors.New("memory backend is not configured")
+	}
+	var in struct {
+		Network    string   `json:"network"`
+		Content    string   `json:"content"`
+		ScopePaths []string `json:"scope_paths"`
+		Entities   []string `json:"entities"`
+		Confidence float64  `json:"confidence"`
+	}
+	if err := json.Unmarshal(args, &in); err != nil {
+		return "", fmt.Errorf("invalid arguments: %w", err)
+	}
+	bank := strings.TrimSpace(tctx.MemoryBank)
+	if bank == "" {
+		bank = memory.DefaultBankID(tctx.WorkspaceRoot)
+	}
+	saved, err := tctx.Memory.Retain(ctx, bank, domain.MemoryEntry{
+		Network:    domain.MemoryNetwork(in.Network),
+		Content:    in.Content,
+		ScopePaths: in.ScopePaths,
+		Entities:   in.Entities,
+		Confidence: in.Confidence,
+	})
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Retained memory %s [%s | conf=%.2f | hits=%d] in bank %q.", saved.ID, saved.Network, saved.Confidence, saved.HitCount, bank), nil
+}
+
+type recallMemoryTool struct{}
+
+func (recallMemoryTool) Schema() domain.ToolSchema {
+	return domain.ToolSchema{
+		Name:        "recall_memory",
+		Description: "Recall relevant cross-run repository facts, past pitfalls, and mental models via multi-signal RRF retrieval.",
+		Risk:        domain.RiskReadOnly,
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"scope_paths":{"type":"array","items":{"type":"string"}},"entities":{"type":"array","items":{"type":"string"}},"top_k":{"type":"integer"}},"required":["query"]}`),
+	}
+}
+
+func (recallMemoryTool) Execute(ctx context.Context, tctx ToolContext, args json.RawMessage) (string, error) {
+	if tctx.Memory == nil {
+		return "", errors.New("memory backend is not configured")
+	}
+	var in struct {
+		Query      string   `json:"query"`
+		ScopePaths []string `json:"scope_paths"`
+		Entities   []string `json:"entities"`
+		TopK       int      `json:"top_k"`
+	}
+	if err := json.Unmarshal(args, &in); err != nil {
+		return "", fmt.Errorf("invalid arguments: %w", err)
+	}
+	bank := strings.TrimSpace(tctx.MemoryBank)
+	if bank == "" {
+		bank = memory.DefaultBankID(tctx.WorkspaceRoot)
+	}
+	entries, err := tctx.Memory.Recall(ctx, bank, domain.MemoryQuery{
+		Text:       in.Query,
+		ScopePaths: in.ScopePaths,
+		Entities:   in.Entities,
+		TopK:       in.TopK,
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(entries) == 0 {
+		return "No matching cross-run memories found.", nil
+	}
+	var b strings.Builder
+	for _, e := range entries {
+		fmt.Fprintf(&b, "- [%s | %s | conf=%.2f] %s", e.ID, e.Network, e.Confidence, e.Content)
+		if len(e.ScopePaths) > 0 {
+			fmt.Fprintf(&b, " (scope=%v)", e.ScopePaths)
+		}
+		b.WriteString("\n")
+	}
+	return strings.TrimSpace(b.String()), nil
 }

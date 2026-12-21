@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/provider"
 )
 
 func TestArtifactBusConcurrentPublishReloadAndFiltering(t *testing.T) {

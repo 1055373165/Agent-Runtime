@@ -13,15 +13,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/delivery"
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/evals"
-	"github.com/1055373165/Agent-Runtime/internal/policy"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
-	"github.com/1055373165/Agent-Runtime/internal/store"
-	"github.com/1055373165/Agent-Runtime/internal/tui"
-	"github.com/1055373165/Agent-Runtime/internal/verify"
+	"anvil.dev/anvil/internal/delivery"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/evals"
+	"anvil.dev/anvil/internal/policy"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
+	"anvil.dev/anvil/internal/store"
+	"anvil.dev/anvil/internal/tui"
+	"anvil.dev/anvil/internal/verify"
 )
 
 func runDeliverCommand(args []string) error {
@@ -110,7 +110,7 @@ func runDeliverCommand(args []string) error {
 		}
 	}
 
-	prMgr := delivery.NewPRManager(absWorkspace, runner, filepath.Join(absWorkspace, ".agentrt", "delivery"))
+	prMgr := delivery.NewPRManager(absWorkspace, runner, filepath.Join(absWorkspace, ".anvil", "delivery"))
 	prMgr.RemoteName = *remoteName
 
 	resolvedRepo := strings.TrimSpace(*forgeRepo)
@@ -423,7 +423,7 @@ func runRewindCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Rewound run %s to step %d (phase=%s, messages=%d). Resume with: agentrt run --resume %s\n",
+	fmt.Printf("Rewound run %s to step %d (phase=%s, messages=%d). Resume with: anvil run --resume %s\n",
 		cp.RunID, cp.Step, cp.Phase, len(cp.Messages), cp.RunID)
 	return nil
 }

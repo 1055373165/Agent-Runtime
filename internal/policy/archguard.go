@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 type ArchitectureRules struct {
@@ -25,13 +25,14 @@ func DefaultArchitectureRules() ArchitectureRules {
 			"store":      {"domain"},
 			"provider":   {"domain"},
 			"contexteng": {"domain"},
-			"sandbox":    {"domain"},
-			"policy":     {"domain"},
-			"aci":          {"domain", "sandbox"},
+			"sandbox":      {"domain"},
+			"policy":       {"domain"},
+			"memory":       {"domain", "provider"},
+			"aci":          {"domain", "sandbox", "memory"},
 			"verify":       {"domain", "sandbox"},
 			"gitops":       {"domain", "sandbox"},
-			"harness":      {"domain", "store", "provider", "contexteng", "sandbox", "aci", "policy", "verify", "gitops"},
-			"orchestrator": {"domain", "store", "provider", "contexteng", "sandbox", "aci", "policy", "verify", "gitops", "harness"},
+			"harness":      {"domain", "store", "provider", "contexteng", "sandbox", "aci", "policy", "verify", "gitops", "memory"},
+			"orchestrator": {"domain", "store", "provider", "contexteng", "sandbox", "aci", "policy", "verify", "gitops", "harness", "memory"},
 			"delivery":     {"domain", "sandbox", "gitops", "verify"},
 			"evals":        {"domain", "store", "provider", "sandbox", "verify"},
 			"tui":          {"domain", "store", "orchestrator"},
@@ -157,7 +158,7 @@ func topInternalPackage(relSlash string) string {
 
 func shouldSkipDir(name string) bool {
 	switch name {
-	case ".git", ".agentrt", "bin", "vendor", "node_modules", "testdata":
+	case ".git", ".anvil", "bin", "vendor", "node_modules", "testdata":
 		return true
 	default:
 		return false

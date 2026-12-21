@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 type Loader struct {
@@ -27,7 +27,7 @@ func (l *Loader) BuildSystemPrefix() (string, error) {
 	featureMapContent := l.readOptionalFeatureMap()
 
 	var b strings.Builder
-	b.WriteString("You are Agent-Runtime, an autonomous production software engineering agent.\n")
+	b.WriteString("You are Anvil, an autonomous production software engineering agent.\n")
 	b.WriteString("Operate strictly under the Inverted Trust Pyramid: Code > Verification > Prose.\n\n")
 	b.WriteString("## Non-Negotiable Engineering Discipline\n")
 	b.WriteString("1. Design First: Respect the approved architecture spec and package dependency DAG before editing files.\n")
@@ -174,7 +174,7 @@ func (l *Loader) readOptionalFeatureMap() string {
 
 func shouldIgnoreEntry(name string) bool {
 	switch name {
-	case ".git", ".agentrt", "bin", "vendor", "node_modules", ".DS_Store":
+	case ".git", ".anvil", "bin", "vendor", "node_modules", ".DS_Store":
 		return true
 	default:
 		return false

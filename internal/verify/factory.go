@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 type CheckSpec struct {
@@ -43,6 +43,23 @@ func DefaultGoChecks() []CheckSpec {
 			Timeout: 180 * time.Second,
 		},
 	}
+}
+
+func ParseCheckCommands(commands []string) []CheckSpec {
+	out := make([]CheckSpec, 0, len(commands))
+	for i, raw := range commands {
+		cmd := strings.TrimSpace(raw)
+		if cmd == "" {
+			continue
+		}
+		out = append(out, CheckSpec{
+			Name:    fmt.Sprintf("custom-check-%d", i+1),
+			Kind:    "custom",
+			Command: cmd,
+			Timeout: 180 * time.Second,
+		})
+	}
+	return out
 }
 
 func NewFactory(runner *sandbox.Runner, checks []CheckSpec) *Factory {
@@ -101,7 +118,7 @@ func (f *Factory) Run(ctx context.Context, runID string, featureID string) (doma
 func (f *Factory) runUIVerification(ctx context.Context, featureID string) domain.VerificationCheck {
 	outDir := f.ArtifactsDir
 	if outDir == "" {
-		outDir = filepath.Join(f.Runner.WorkspaceRoot, ".agentrt", "ui-artifacts", featureID)
+		outDir = filepath.Join(f.Runner.WorkspaceRoot, ".anvil", "ui-artifacts", featureID)
 	}
 	_ = os.MkdirAll(outDir, 0o755)
 

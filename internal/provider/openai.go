@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 type OpenAIConfig struct {
@@ -134,10 +134,32 @@ func buildOpenAIBody(req Request) ([]byte, error) {
 	for _, m := range req.Messages {
 		switch m.Role {
 		case domain.RoleUser:
-			msgs = append(msgs, map[string]any{
-				"role":    "user",
-				"content": m.Text,
-			})
+			if len(m.Images) == 0 {
+				msgs = append(msgs, map[string]any{
+					"role":    "user",
+					"content": m.Text,
+				})
+			} else {
+				parts := make([]map[string]any, 0, len(m.Images)+1)
+				if m.Text != "" {
+					parts = append(parts, map[string]any{
+						"type": "text",
+						"text": m.Text,
+					})
+				}
+				for _, img := range m.Images {
+					parts = append(parts, map[string]any{
+						"type": "image_url",
+						"image_url": map[string]any{
+							"url": fmt.Sprintf("data:%s;base64,%s", img.MediaType, img.Base64Data),
+						},
+					})
+				}
+				msgs = append(msgs, map[string]any{
+					"role":    "user",
+					"content": parts,
+				})
+			}
 		case domain.RoleAssistant:
 			item := map[string]any{
 				"role":    "assistant",

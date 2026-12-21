@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/gitops"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/gitops"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 func TestValidateSlicePlanDisjointnessAndCycles(t *testing.T) {
@@ -103,14 +103,14 @@ func TestMergeCoordinatorResolvesConflictAndPublishesArtifacts(t *testing.T) {
 
 	for _, cmd := range []string{
 		"git init -b main",
-		"git config user.email test@agent-runtime.local",
+		"git config user.email test@anvil.local",
 		"git config user.name AgentTest",
 	} {
 		if res, err := runner.RunShell(context.Background(), cmd, 10*time.Second, false); err != nil || res.ExitCode != 0 {
 			t.Fatalf("setup %q failed: %s %v", cmd, res.Stderr, err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".agentrt/\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".anvil/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "registry.txt"), []byte("header\n"), 0o644); err != nil {
@@ -126,11 +126,11 @@ func TestMergeCoordinatorResolvesConflictAndPublishesArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b1, wt1, err := mgr.CreateWorktreeFrom(context.Background(), "feat/s1", ".agentrt/worktrees/s1", baseHead)
+	b1, wt1, err := mgr.CreateWorktreeFrom(context.Background(), "feat/s1", ".anvil/worktrees/s1", baseHead)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b2, wt2, err := mgr.CreateWorktreeFrom(context.Background(), "feat/s2", ".agentrt/worktrees/s2", baseHead)
+	b2, wt2, err := mgr.CreateWorktreeFrom(context.Background(), "feat/s2", ".anvil/worktrees/s2", baseHead)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestMergeCoordinatorResolvesConflictAndPublishesArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	bus, err := OpenArtifactBus(filepath.Join(root, ".agentrt", "runs", "r1"), "r1")
+	bus, err := OpenArtifactBus(filepath.Join(root, ".anvil", "runs", "r1"), "r1")
 	if err != nil {
 		t.Fatal(err)
 	}

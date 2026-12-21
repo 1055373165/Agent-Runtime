@@ -1,10 +1,10 @@
-# AGENTS.md — Agent-Runtime Engineering Briefing
+# AGENTS.md — Anvil Engineering Briefing
 
 ## Commands (Single Source of Truth)
 - Full verification gate (MUST pass before claiming done): `make check`
 - Build native binary: `make build`
-- Standalone AST policy check: `go run ./cmd/agentrt policy check --root .`
-- Blind self-eval smoke suite: `./bin/agentrt eval --suite docs/eval-suite.json --workspace .`
+- Standalone AST policy check: `go run ./cmd/anvil policy check --root .`
+- Blind self-eval smoke suite: `./bin/anvil eval --suite docs/eval-suite.json --workspace .`
 
 ## Non-Negotiable Architecture & Code Laws
 1. **Zero External Dependencies**: Core Go modules in `go.mod` must stay standard library only (`go list -m all` contains only the root module).

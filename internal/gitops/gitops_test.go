@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 func TestGitOpsFeatureBranchDiffAndAtomicCommit(t *testing.T) {
@@ -20,7 +20,7 @@ func TestGitOpsFeatureBranchDiffAndAtomicCommit(t *testing.T) {
 
 	initCommands := []string{
 		"git init -b main",
-		"git config user.email test@agent-runtime.local",
+		"git config user.email test@anvil.local",
 		"git config user.name AgentTest",
 	}
 	for _, c := range initCommands {
@@ -86,7 +86,7 @@ func TestWorktreeCleanMergeAndConflictResolutionLifecycle(t *testing.T) {
 
 	setup := []string{
 		"git init -b main",
-		"git config user.email test@agent-runtime.local",
+		"git config user.email test@anvil.local",
 		"git config user.name AgentTest",
 	}
 	for _, c := range setup {
@@ -97,7 +97,7 @@ func TestWorktreeCleanMergeAndConflictResolutionLifecycle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "shared.txt"), []byte("base\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".agentrt/\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".anvil/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := runner.RunShell(context.Background(), "git add -A && git commit -m 'base'", 10*time.Second, false); err != nil || res.ExitCode != 0 {
@@ -110,11 +110,11 @@ func TestWorktreeCleanMergeAndConflictResolutionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b1, wt1, err := mgr.CreateWorktreeFrom(context.Background(), "feat/slice-1", ".agentrt/worktrees/s1", baseHead)
+	b1, wt1, err := mgr.CreateWorktreeFrom(context.Background(), "feat/slice-1", ".anvil/worktrees/s1", baseHead)
 	if err != nil {
 		t.Fatalf("CreateWorktreeFrom s1: %v", err)
 	}
-	b2, wt2, err := mgr.CreateWorktreeFrom(context.Background(), "feat/slice-2", ".agentrt/worktrees/s2", baseHead)
+	b2, wt2, err := mgr.CreateWorktreeFrom(context.Background(), "feat/slice-2", ".anvil/worktrees/s2", baseHead)
 	if err != nil {
 		t.Fatalf("CreateWorktreeFrom s2: %v", err)
 	}
@@ -156,10 +156,10 @@ func TestWorktreeCleanMergeAndConflictResolutionLifecycle(t *testing.T) {
 		t.Fatalf("CompleteMerge failed: sha=%q err=%v", mergeSHA, err)
 	}
 
-	if err := mgr.RemoveWorktree(context.Background(), ".agentrt/worktrees/s1"); err != nil {
+	if err := mgr.RemoveWorktree(context.Background(), ".anvil/worktrees/s1"); err != nil {
 		t.Fatalf("RemoveWorktree s1: %v", err)
 	}
-	if err := mgr.RemoveWorktree(context.Background(), ".agentrt/worktrees/s2"); err != nil {
+	if err := mgr.RemoveWorktree(context.Background(), ".anvil/worktrees/s2"); err != nil {
 		t.Fatalf("RemoveWorktree s2: %v", err)
 	}
 	if err := mgr.DeleteBranch(context.Background(), b1); err != nil {
@@ -168,4 +168,68 @@ func TestWorktreeCleanMergeAndConflictResolutionLifecycle(t *testing.T) {
 	if err := mgr.DeleteBranch(context.Background(), b2); err != nil {
 		t.Fatalf("DeleteBranch b2: %v", err)
 	}
+}
+
+func TestRemoteBranchWorktreePushAndLockFreeMergeIntoDev(t *testing.T) {
+	bare := t.TempDir()
+	bareRunner, err := sandbox.NewRunner(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := bareRunner.RunShell(context.Background(), "git init --bare", 10*time.Second, false); err != nil || res.ExitCode != 0 {
+		t.Fatalf("init bare remote: %s %v", res.Stderr, err)
+	}
+
+	root := t.TempDir()
+	runner, err := sandbox.NewRunner(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{
+		"git init -b main",
+		"git config user.email test@anvil.local",
+		"git config user.name AgentTest",
+		"git remote add origin " + bare,
+	} {
+		if res, err := runner.RunShell(context.Background(), cmd, 10*time.Second, false); err != nil || res.ExitCode != 0 {
+			t.Fatalf("setup %q failed: %s %v", cmd, res.Stderr, err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".anvil/\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(root, "app.txt"), []byte("v1\n"), 0o644)
+	for _, cmd := range []string{
+		"git add -A && git commit -m 'init'",
+		"git push -u origin main",
+		"git checkout -b feature/dev && git push -u origin feature/dev",
+		"git checkout -b feature/test-ui && git push -u origin feature/test-ui",
+		"git checkout feature/dev",
+	} {
+		if res, err := runner.RunShell(context.Background(), cmd, 10*time.Second, false); err != nil || res.ExitCode != 0 {
+			t.Fatalf("seed remote %q failed: %s %v", cmd, res.Stderr, err)
+		}
+	}
+
+	mgr := NewManager(runner)
+	wtPath, err := mgr.CreateWorktreeForBranch(context.Background(), "origin", "feature/test-ui", ".anvil/worktrees/ui-1")
+	if err != nil {
+		t.Fatalf("CreateWorktreeForBranch: %v", err)
+	}
+
+	_ = os.WriteFile(filepath.Join(wtPath, "modal.css"), []byte(".save-as-input { width: 100%; }\n"), 0o644)
+	wtRunner, _ := sandbox.NewRunner(wtPath)
+	wtMgr := NewManager(wtRunner)
+	sha, err := wtMgr.AtomicCommit(context.Background(), "style: stretch save-as input full width")
+	if err != nil || sha == "" {
+		t.Fatalf("AtomicCommit in worktree: %v", err)
+	}
+	if err := wtMgr.PushHeadToBranch(context.Background(), "origin", "feature/test-ui"); err != nil {
+		t.Fatalf("PushHeadToBranch: %v", err)
+	}
+
+	mergeSHA, err := mgr.MergeAndPushIntoBranch(context.Background(), "origin", sha, "feature/dev", "merge feature/test-ui into feature/dev")
+	if err != nil || mergeSHA == "" {
+		t.Fatalf("MergeAndPushIntoBranch while feature/dev is checked out failed: sha=%q err=%v", mergeSHA, err)
+	}
+
+	_ = mgr.RemoveWorktree(context.Background(), ".anvil/worktrees/ui-1")
 }

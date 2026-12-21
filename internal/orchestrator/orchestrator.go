@@ -11,15 +11,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/contexteng"
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/gitops"
-	"github.com/1055373165/Agent-Runtime/internal/harness"
-	"github.com/1055373165/Agent-Runtime/internal/policy"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
-	"github.com/1055373165/Agent-Runtime/internal/store"
-	"github.com/1055373165/Agent-Runtime/internal/verify"
+	"anvil.dev/anvil/internal/contexteng"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/gitops"
+	"anvil.dev/anvil/internal/harness"
+	"anvil.dev/anvil/internal/memory"
+	"anvil.dev/anvil/internal/policy"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
+	"anvil.dev/anvil/internal/store"
+	"anvil.dev/anvil/internal/verify"
 )
 
 type Config struct {
@@ -35,6 +36,9 @@ type Config struct {
 	VerifyChecks   []verify.CheckSpec
 	DisableReview  bool
 	Gate           sandbox.PermissionGate
+	Memory         memory.Backend
+	MemoryBank     string
+	AutoReflect    bool
 	Budget         contexteng.Budget
 	Guardrails     harness.GuardrailsConfig
 	OnEvent        func(kind string, detail string)
@@ -80,6 +84,12 @@ func New(cfg Config) (*Orchestrator, error) {
 			cfg.VerifyChecks = verify.DefaultGoChecks()
 		}
 	}
+	if cfg.Memory == nil {
+		cfg.Memory = memory.NewLocalBackend(cfg.WorkspaceRoot, cfg.Provider, cfg.Models.FastModel())
+	}
+	if strings.TrimSpace(cfg.MemoryBank) == "" {
+		cfg.MemoryBank = memory.DefaultBankID(cfg.WorkspaceRoot)
+	}
 	return &Orchestrator{cfg: cfg}, nil
 }
 
@@ -115,7 +125,7 @@ func (o *Orchestrator) Run(ctx context.Context, runID string, goal domain.GoalIn
 		return o.fail(runStore, state, errors.New("bounded-context orchestrator requires a git repository for isolated worktree execution"))
 	}
 
-	integrationBranch, err := gitMgr.EnsureFeatureBranch(ctx, "feat/agentrt-orch-"+runID)
+	integrationBranch, err := gitMgr.EnsureFeatureBranch(ctx, "feat/anvil-orch-"+runID)
 	if err != nil {
 		return o.fail(runStore, state, err)
 	}
@@ -252,6 +262,13 @@ func (o *Orchestrator) Run(ctx context.Context, runID string, goal domain.GoalIn
 		}
 	}
 
+	if o.cfg.AutoReflect && o.cfg.Memory != nil {
+		if refRes, refErr := o.cfg.Memory.Reflect(ctx, o.cfg.MemoryBank, goal.Goal); refErr == nil {
+			state.CumulativeUsage.Add(refRes.TokenUsage)
+			_ = runStore.AppendEvent("memory_reflected", len(waves), refRes)
+		}
+	}
+
 	state.Phase = domain.PhaseCompleted
 	state.LastError = ""
 	_ = saveOrchestratorState(runStore, state)
@@ -272,7 +289,7 @@ func (o *Orchestrator) executeSlice(
 	gitMetaMu *sync.Mutex,
 ) (domain.ContextSlice, domain.TokenUsage, error) {
 	var totalUsage domain.TokenUsage
-	relWorktree := filepath.Join(".agentrt", "worktrees", runID, strings.ToLower(slice.ID))
+	relWorktree := filepath.Join(".anvil", "worktrees", runID, strings.ToLower(slice.ID))
 	rawBranch := fmt.Sprintf("feat/orch-%s-%s", runID, slice.ID)
 
 	gitMetaMu.Lock()
@@ -331,6 +348,8 @@ func (o *Orchestrator) executeSlice(
 		VerifyChecks:  o.cfg.VerifyChecks,
 		DisableReview: o.cfg.DisableReview,
 		Gate:          scopedGate,
+		Memory:        o.cfg.Memory,
+		MemoryBank:    o.cfg.MemoryBank,
 		Budget:        o.cfg.Budget,
 		Guardrails:    o.cfg.Guardrails,
 		OnEvent: func(kind string, detail string) {
@@ -373,12 +392,21 @@ func (o *Orchestrator) executeSlice(
 		return slice, totalUsage, mergeErr
 	}
 	slice.MergeCommitSHA = mergeOutcome.MergeCommitSHA
+	if mergeOutcome.HadConflict && o.cfg.Memory != nil {
+		_, _ = o.cfg.Memory.Retain(ctx, o.cfg.MemoryBank, domain.MemoryEntry{
+			Network:    domain.MemoryExperience,
+			Content:    fmt.Sprintf("Merge conflict resolved for slice %s in files %v", slice.ID, mergeOutcome.ResolvedFiles),
+			ScopePaths: mergeOutcome.ResolvedFiles,
+			SourceRun:  runID,
+			Confidence: 0.85,
+		})
+	}
 	o.emit("slice_merged", fmt.Sprintf("%s integrated at %s (conflict=%v)", slice.ID, slice.MergeCommitSHA, mergeOutcome.HadConflict))
 	return slice, totalUsage, nil
 }
 
 func LoadOrchestratorState(workspaceRoot string, runID string) (domain.OrchestratorState, error) {
-	path := filepath.Join(workspaceRoot, ".agentrt", "runs", runID, "orchestrator-state.json")
+	path := filepath.Join(workspaceRoot, ".anvil", "runs", runID, "orchestrator-state.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return domain.OrchestratorState{}, err

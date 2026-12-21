@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 type Manager struct {
@@ -96,7 +96,7 @@ func (m *Manager) ReviewDiff(ctx context.Context, maxBytes int) (string, error) 
 		files := strings.Split(strings.TrimSpace(untrackedRes.Stdout), "\n")
 		for _, rel := range files {
 			rel = strings.TrimSpace(rel)
-			if rel == "" || strings.HasPrefix(rel, ".agentrt/") {
+			if rel == "" || strings.HasPrefix(rel, ".anvil/") {
 				continue
 			}
 			safePath, pathErr := sandbox.ResolveSafePath(m.runner.WorkspaceRoot, rel)
@@ -132,7 +132,7 @@ func (m *Manager) AtomicCommit(ctx context.Context, message string) (string, err
 		return "", fmt.Errorf("git add failed: %s %v", strings.TrimSpace(addRes.Stderr), err)
 	}
 
-	_, _ = m.git(ctx, "reset", "--", ".agentrt")
+	_, _ = m.git(ctx, "reset", "--", ".anvil")
 
 	cachedRes, err := m.git(ctx, "diff", "--cached", "--quiet")
 	if err != nil {

@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 func TestRunStoreCheckpointAndMonotonicLedger(t *testing.T) {

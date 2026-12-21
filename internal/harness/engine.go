@@ -10,15 +10,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/aci"
-	"github.com/1055373165/Agent-Runtime/internal/contexteng"
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/gitops"
-	"github.com/1055373165/Agent-Runtime/internal/policy"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
-	"github.com/1055373165/Agent-Runtime/internal/store"
-	"github.com/1055373165/Agent-Runtime/internal/verify"
+	"anvil.dev/anvil/internal/aci"
+	"anvil.dev/anvil/internal/contexteng"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/gitops"
+	"anvil.dev/anvil/internal/memory"
+	"anvil.dev/anvil/internal/policy"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
+	"anvil.dev/anvil/internal/store"
+	"anvil.dev/anvil/internal/verify"
 )
 
 type Config struct {
@@ -33,8 +34,13 @@ type Config struct {
 	UIVerifyURL    string
 	Gate           sandbox.PermissionGate
 	Hooks          *sandbox.HookRunner
+	Memory         memory.Backend
+	MemoryBank     string
+	AutoReflect    bool
 	Budget         contexteng.Budget
 	Guardrails     GuardrailsConfig
+	TargetBranch   string
+	RemoteName     string
 	DisableGitOps  bool
 	DisableReview  bool
 	StreamHandler  provider.StreamHandler
@@ -142,6 +148,15 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 		hooks = loadedHooks
 	}
 
+	memBackend := e.cfg.Memory
+	if memBackend == nil {
+		memBackend = memory.NewLocalBackend(e.cfg.WorkspaceRoot, e.cfg.Provider, e.cfg.Models.FastModel())
+	}
+	memBank := strings.TrimSpace(e.cfg.MemoryBank)
+	if memBank == "" {
+		memBank = memory.DefaultBankID(e.cfg.WorkspaceRoot)
+	}
+
 	offloadHook := func(res domain.ToolResult) domain.ToolResult {
 		return contexteng.OffloadToolResult(res, e.cfg.Budget.OffloadBytesThreshold, runStore.WriteOffload)
 	}
@@ -150,6 +165,8 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 		Runner:        runner,
 		Gate:          e.cfg.Gate,
 		Hooks:         hooks,
+		Memory:        memBackend,
+		MemoryBank:    memBank,
 	}, offloadHook)
 	if err := aci.RegisterBuiltinTools(registry); err != nil {
 		return e.failRun(runStore, cp, err)
@@ -158,14 +175,27 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 	gitMgr := gitops.NewManager(runner)
 	useGit := !e.cfg.DisableGitOps && gitMgr.IsRepo(ctx)
 	if useGit && cp.Branch == "" {
-		branchName := "feat/agentrt-" + cp.RunID
-		branch, branchErr := gitMgr.EnsureFeatureBranch(ctx, branchName)
-		if branchErr != nil {
-			return e.failRun(runStore, cp, branchErr)
+		if strings.TrimSpace(e.cfg.TargetBranch) != "" {
+			cur, curErr := gitMgr.CurrentBranch(ctx)
+			if curErr == nil && cur == "HEAD" {
+				cp.Branch = strings.TrimSpace(e.cfg.TargetBranch)
+			} else {
+				branch, branchErr := gitMgr.CheckoutBranch(ctx, e.cfg.RemoteName, e.cfg.TargetBranch)
+				if branchErr != nil {
+					return e.failRun(runStore, cp, branchErr)
+				}
+				cp.Branch = branch
+			}
+		} else {
+			branchName := "feat/anvil-" + cp.RunID
+			branch, branchErr := gitMgr.EnsureFeatureBranch(ctx, branchName)
+			if branchErr != nil {
+				return e.failRun(runStore, cp, branchErr)
+			}
+			cp.Branch = branch
 		}
-		cp.Branch = branch
 		_ = runStore.SaveCheckpoint(cp)
-		e.emit("git_branch", branch)
+		e.emit("git_branch", cp.Branch)
 	}
 
 	var ledger domain.FeatureLedger
@@ -207,6 +237,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 	verifyFactory.ArtifactsDir = filepath.Join(runStore.RunDir(), "artifacts")
 
 	guard := NewGuardrails(e.cfg.Guardrails)
+	hadPitfall := false
 
 	for {
 		active := ledger.NextPending()
@@ -225,6 +256,7 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 				{
 					Role:      domain.RoleUser,
 					Text:      l1Text,
+					Images:    contexteng.LoadImageAttachments(cp.Goal.Attachments),
 					Timestamp: time.Now().UTC(),
 				},
 			}
@@ -350,7 +382,14 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 			_ = runStore.AppendEvent("verification", cp.Step, bundle)
 
 			if !policyReport.Passed || !bundle.Passed {
+				hadPitfall = true
 				feedback := formatGateFailureFeedback(policyReport, bundle)
+				_, _ = memBackend.Retain(ctx, memBank, domain.MemoryEntry{
+					Network:    domain.MemoryExperience,
+					Content:    summarizePitfall("gate_rejection", active.ID, feedback),
+					SourceRun:  cp.RunID,
+					Confidence: 0.85,
+				})
 				cp.Messages = append(cp.Messages, domain.Message{
 					Role:      domain.RoleUser,
 					Text:      feedback,
@@ -392,7 +431,14 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 				_ = runStore.AppendEvent("zero_bias_review", cp.Step, verdict)
 
 				if !verdict.Approved {
+					hadPitfall = true
 					feedback := formatReviewRejection(verdict)
+					_, _ = memBackend.Retain(ctx, memBank, domain.MemoryEntry{
+						Network:    domain.MemoryExperience,
+						Content:    summarizePitfall("review_rejection", active.ID, feedback),
+						SourceRun:  cp.RunID,
+						Confidence: 0.85,
+					})
 					cp.Messages = append(cp.Messages, domain.Message{
 						Role:      domain.RoleUser,
 						Text:      feedback,
@@ -433,6 +479,14 @@ func (e *Engine) execute(ctx context.Context, runStore *store.RunStore, cp domai
 			}
 			e.emit("feature_passed", fmt.Sprintf("%s committed (%s)", active.ID, commitSHA))
 			break
+		}
+	}
+
+	if e.cfg.AutoReflect && hadPitfall {
+		if refRes, refErr := memBackend.Reflect(ctx, memBank, cp.Goal.Goal); refErr == nil {
+			cp.CumulativeUsage.Add(refRes.TokenUsage)
+			_ = runStore.AppendEvent("memory_reflected", cp.Step, refRes)
+			e.emit("memory_reflected", fmt.Sprintf("distilled %d lesson(s)", len(refRes.Synthesized)))
 		}
 	}
 
@@ -494,4 +548,12 @@ func formatReviewRejection(verdict domain.ReviewVerdict) string {
 		}
 	}
 	return b.String()
+}
+
+func summarizePitfall(kind string, featureID string, detail string) string {
+	clean := strings.Join(strings.Fields(detail), " ")
+	if len(clean) > 360 {
+		clean = clean[:360] + "..."
+	}
+	return fmt.Sprintf("[%s feature=%s] %s", kind, featureID, clean)
 }

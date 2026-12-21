@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
-	"github.com/1055373165/Agent-Runtime/internal/provider"
-	"github.com/1055373165/Agent-Runtime/internal/sandbox"
+	"anvil.dev/anvil/internal/domain"
+	"anvil.dev/anvil/internal/provider"
+	"anvil.dev/anvil/internal/sandbox"
 )
 
 func TestHTTPReleaseFuzzerPassesResilientServerAndCatches5xxCrash(t *testing.T) {
@@ -102,7 +102,7 @@ func TestBlindEvaluatorCombinesDeterministicAndBlindJudgeChecks(t *testing.T) {
 			{
 				ID:              "E1",
 				Name:            "CLI Version Output",
-				Command:         "echo 'agentrt 0.3.0-phase3'",
+				Command:         "echo 'anvil 0.3.0-phase3'",
 				ExpectedSubstrs: []string{"0.3.0-phase3"},
 				Rubric:          "Output must report version cleanly with exit code 0.",
 			},

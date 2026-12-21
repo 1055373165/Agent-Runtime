@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1055373165/Agent-Runtime/internal/domain"
+	"anvil.dev/anvil/internal/domain"
 )
 
 func TestResolveSafePathBlocksTraversalAndSymlinkEscape(t *testing.T) {
@@ -124,7 +124,7 @@ func TestScopedGateEnforcesOwnedPathsBoundaries(t *testing.T) {
 
 func TestLifecycleHookRunnerBlocksOnExitCode2AndFiresPostHook(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".agentrt"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".anvil"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	hooksJSON := `{
@@ -133,17 +133,17 @@ func TestLifecycleHookRunnerBlocksOnExitCode2AndFiresPostHook(t *testing.T) {
 				"name": "block-dotenv",
 				"event": "pre_tool_use",
 				"tool_matcher": "read_file,edit_file",
-				"command": "case \"$AGENTRT_TOOL_TARGET\" in *.env*) echo 'secrets file access forbidden' >&2; exit 2;; esac"
+				"command": "case \"$ANVIL_TOOL_TARGET\" in *.env*) echo 'secrets file access forbidden' >&2; exit 2;; esac"
 			},
 			{
 				"name": "post-write-marker",
 				"event": "post_tool_use",
 				"tool_matcher": "write_file",
-				"command": "printf '%s' \"$AGENTRT_TOOL_TARGET\" > hook_touched.txt"
+				"command": "printf '%s' \"$ANVIL_TOOL_TARGET\" > hook_touched.txt"
 			}
 		]
 	}`
-	if err := os.WriteFile(filepath.Join(root, ".agentrt", "hooks.json"), []byte(hooksJSON), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".anvil", "hooks.json"), []byte(hooksJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
