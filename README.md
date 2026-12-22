@@ -6,7 +6,6 @@
 
 [![Go Version](https://img.shields.io/badge/Go-1.23+-00ADD8?style=flat-square&logo=go)](go.mod)
 [![External Deps](https://img.shields.io/badge/external%20deps-0-10B981?style=flat-square)](#architecture)
-[![CI](https://img.shields.io/github/actions/workflow/status/1055373165/Agent-Runtime/ci.yml?branch=main&style=flat-square&label=CI)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 <br/>
